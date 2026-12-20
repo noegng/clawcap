@@ -5,11 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Live, read-only verification of the ClawCap bounded-clawback contract on Stellar testnet." />
     <title>ClawCap — live testnet verification</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
     <header class="masthead">
+      <div class="topbar">
+        <span class="wordmark">ClawCap</span>
+        <span class="net-meta mono">Stellar Testnet · Protocol 30 · Read-only audit</span>
+      </div>
       <h1>
-        <span class="brand">ClawCap</span> — Even two authorized officers cannot claw back
+        Even two authorized officers cannot claw back
         <span class="num">101&nbsp;BONUSD</span> on a <span class="num">100&nbsp;BONUSD</span> dispute.
       </h1>
       <p class="lede">
@@ -23,6 +33,18 @@
         <p class="action-note" id="run-note">
           Read-only calls to Stellar Horizon &amp; Soroban RPC. No wallet, no keys.
         </p>
+      </div>
+      <div class="compare" aria-label="Side-by-side comparison">
+        <div class="compare-card without">
+          <span class="compare-kicker">Without ClawCap · Standard issuer</span>
+          <p class="compare-stat"><code>101 UNCAPUSD</code> clawback <strong>succeeded</strong></p>
+          <p class="compare-sub">Holder balance dropped <span class="mono">500 → 399</span> on a 100 dispute.</p>
+        </div>
+        <div class="compare-card with">
+          <span class="compare-kicker">With ClawCap · Locked SAC admin</span>
+          <p class="compare-stat"><code>101 BONUSD</code> &amp; <code>+1</code> replay <strong>blocked (#11)</strong></p>
+          <p class="compare-sub">Only <span class="mono">100</span> executed once (<span class="mono">500 → 400</span>); Classic bypass fails <span class="mono">tx_bad_auth</span>.</p>
+        </div>
       </div>
       <div class="banner" id="banner" role="alert" hidden>
         <p id="banner-text"></p>
@@ -153,28 +175,29 @@
 
     <section class="limits" aria-labelledby="limits-title">
       <h2 id="limits-title">Honest limits</h2>
-      <p>
-        <strong>Synthetic asset.</strong> BONUSD is a throwaway testnet asset created for this demo.
-        It carries no value and was never offered to anyone.
-      </p>
-      <p>
-        <strong>Clawback burns, it does not refund.</strong> The 100 clawed-back units are destroyed.
-        Returning value to a victim is a separate payment that ClawCap does not perform.
-      </p>
-      <p>
-        <strong>Only what the holder still has.</strong> If funds have already left the target
-        account, they are out of reach of this case. The cap bounds the damage, it does not chase money.
-      </p>
-      <p>
-        <strong>Fixed supply in this demo.</strong> The contract has no <code>mint</code>, and the
-        issuer is locked, so the BONUSD supply cannot grow. A real issuer would need its own
-        controlled minting path.
-      </p>
-      <p>
-        <strong>Simulations expire with the case.</strong> The demo case has an expiry ledger. Past it,
-        any clawback attempt is rejected with <code>#8 CaseExpired</code> before the cap check, and the
-        two simulation checks above will show that instead of <code>#11</code>.
-      </p>
+      <div class="limits-grid">
+        <p>
+          <strong>Synthetic asset.</strong> BONUSD and UNCAPUSD are throwaway testnet assets created
+          for this demo. They carry no value and were never offered to anyone.
+        </p>
+        <p>
+          <strong>Clawback burns, it does not refund.</strong> The 100 clawed-back units are destroyed.
+          Returning value to a victim is a separate payment that ClawCap does not perform.
+        </p>
+        <p>
+          <strong>Only what the holder still has.</strong> If funds have already left the target
+          account, they are out of reach of this case. The cap bounds the damage, it does not chase money.
+        </p>
+        <p>
+          <strong>Fixed supply in this demo.</strong> The contract has no <code>mint</code>, and the
+          issuer is locked, so the BONUSD supply cannot grow. A production issuer would expose a
+          separate minter-gated entry point and freeze/escalation path.
+        </p>
+        <p>
+          <strong>Simulations expire with the case.</strong> The demo case has an expiry ledger (~35 days).
+          Past it, any clawback attempt is rejected with <code>#8 CaseExpired</code> before the cap check.
+        </p>
+      </div>
     </section>
 
     <footer class="foot">
