@@ -1,5 +1,33 @@
 /* The comic view. The proof view keeps style.css as it was. */
 
+/* `display` on .story and .proof-view would otherwise beat the hidden attribute. */
+[hidden] {
+  display: none !important;
+}
+
+/* The proof view keeps style.css but borrows the comic's night palette, so the switch is not a jump to white. */
+body[data-view='proof'] {
+  --paper: #06051a;
+  --sheet: #100d2c;
+  --ink: #e9e7ff;
+  --muted: #a6a2d8;
+  --rule: #2c2766;
+  --rule-strong: #4a4499;
+  --pass: #7dffb0;
+  --pass-bg: rgb(125 255 176 / 0.1);
+  --fail: #ff5a6a;
+  --fail-bg: rgb(255 90 106 / 0.12);
+  --amber: #ffb020;
+  --amber-bg: rgb(255 176 32 / 0.12);
+  color-scheme: dark;
+}
+body[data-view='proof'] button:hover:not(:disabled) {
+  background: #1c1846;
+}
+body[data-view='proof'] button.primary:hover:not(:disabled) {
+  background: #3ff2ff;
+}
+
 body[data-view='story'] {
   background: #06051a;
   color: #e9e7ff;
@@ -67,6 +95,27 @@ body[data-view='story'] {
   min-height: 44px;
   display: inline-flex;
   align-items: center;
+}
+.story-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+.story-sound {
+  font: 600 0.875rem/1 var(--mono);
+  color: var(--dim);
+  background: transparent;
+  border: 2px solid var(--line);
+  border-radius: 0;
+  padding: 0.625rem 0.875rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+.story-sound[aria-pressed='true'] {
+  color: var(--cyan);
+  border-color: var(--cyan);
+}
+.story-sound:hover {
+  background: var(--panel);
 }
 .story-skip:hover {
   background: var(--pink);
