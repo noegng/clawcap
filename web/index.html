@@ -3,48 +3,44 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Live, read-only verification of the ClawCap bounded-clawback contract on Stellar testnet." />
-    <title>ClawCap — live testnet verification</title>
+    <meta
+      name="description"
+      content="A payroll bug paid Kofi 100 BONUSD twice. ClawCap lets two officers recover exactly that 100 on Stellar testnet, and nothing more. Try to take more, live."
+    />
+    <title>ClawCap — the payout that was paid twice</title>
   </head>
   <body>
     <header class="masthead">
       <h1>
-        <span class="brand">ClawCap</span> — Even two authorized officers cannot claw back
-        <span class="num">101&nbsp;BONUSD</span> on a <span class="num">100&nbsp;BONUSD</span> dispute.
+        <span class="brand">ClawCap</span> — Kofi earned <span class="num">400&nbsp;BONUSD</span>. A payroll
+        bug paid <span class="num">100</span> twice. Even two officers cannot take
+        <span class="num">101</span> — or his <span class="num">400</span>.
       </h1>
       <p class="lede">
-        Immutable Soroban SAC admin with a per-case cap, 2/2 execution quorum, and a locked Classic
-        issuer (<code>master_weight = 0</code>).
+        Support opens case #42 capped at 100. Finance + Compliance cosign recovery. The Classic issuer is
+        locked (<code>master_weight = 0</code>), so burning the duplicate can never touch earned wages.
       </p>
-      <div class="action">
-        <button type="button" id="run" class="primary">Run Live Testnet Verification</button>
-        <p class="action-note" id="run-note">
-          Read-only · Horizon &amp; Soroban RPC · no wallet or keys.
-        </p>
-      </div>
-      <div class="banner" id="banner" role="alert" hidden>
-        <p id="banner-text"></p>
-        <button type="button" id="retry">Retry</button>
-      </div>
+      <p class="action-note">Live on Stellar testnet · read-only · no wallet, no keys.</p>
     </header>
 
     <main class="layout">
       <section class="panel case" aria-labelledby="case-title">
-        <h2 id="case-title">Dispute #42</h2>
+        <h2 id="case-title">Incident #42 — Kofi's duplicate payout</h2>
         <p class="panel-sub">
-          On-chain <code>case_id</code>
+          <span class="mono">500 = 400 earned + 100 duplicate</span> · on-chain <code>case_id</code>
           <a class="mono" id="case-id" target="_blank" rel="noopener"></a>
         </p>
 
-        <div class="cap" aria-live="polite">
-          <div class="cap-head">
-            <span>Cap consumed</span>
-            <span class="mono" id="cap-figure">— / 100 BONUSD</span>
+        <div class="split" aria-live="polite">
+          <div class="split-track" aria-hidden="true">
+            <div class="seg earned">400 earned · protected</div>
+            <div class="seg dup"><div class="dup-fill" id="dup-fill"></div><span>100 duplicate</span></div>
           </div>
-          <div class="cap-track" aria-hidden="true">
-            <div class="cap-fill" id="cap-fill"></div>
+          <div class="split-legend">
+            <span>Earned wages: outside every case</span>
+            <span class="mono" id="cap-figure">— / 100 recovered</span>
           </div>
-          <p class="cap-foot mono" id="cap-foot">Reading…</p>
+          <p class="cap-foot mono" id="cap-foot">Reading case #42…</p>
         </div>
 
         <table class="facts">
@@ -57,7 +53,7 @@
           </thead>
           <tbody>
             <tr>
-              <th scope="row">Holder balance</th>
+              <th scope="row">Kofi's balance</th>
               <td class="mono">500 → 400 BONUSD</td>
               <td class="mono" id="live-balance">Checking…</td>
             </tr>
@@ -72,75 +68,77 @@
               <td class="mono" id="live-admin">Checking…</td>
             </tr>
             <tr>
-              <th scope="row">100 BONUSD clawback</th>
+              <th scope="row">Duplicate recovered (100, 2/2)</th>
               <td class="mono" id="rec-tx"></td>
               <td class="mono" id="live-tx">Checking…</td>
             </tr>
           </tbody>
         </table>
 
-        <ul class="links" id="links"></ul>
-
         <div class="sim" aria-labelledby="sim-title">
-          <h3 id="sim-title">Try a clawback yourself</h3>
+          <h3 id="sim-title">Now try to take more</h3>
           <p class="panel-sub">
-            Simulates <code>execute_clawback(case_id, amount)</code> on testnet RPC. Every attempt below should be blocked.
+            Each click simulates <code>execute_clawback(#42, amount)</code> against the live contract on Soroban
+            RPC. Nothing is signed or submitted.
           </p>
           <div class="sim-controls">
-            <button type="button" data-amount="101">Test 101 BONUSD</button>
-            <button type="button" data-amount="1">Test +1 replay</button>
-            <form id="sim-form" class="sim-form" novalidate>
-              <label for="sim-amount">Custom amount</label>
-              <div class="sim-input">
-                <input id="sim-amount" name="amount" inputmode="decimal" autocomplete="off" placeholder="0.5" />
-                <span class="unit">BONUSD</span>
-              </div>
-              <button type="submit">Simulate</button>
-            </form>
+            <button type="button" data-attack="drain">Try taking all 500 (drain Kofi)</button>
+            <button type="button" data-attack="typo">Try taking 101 (1% typo)</button>
+            <button type="button" data-attack="replay">Re-run payout script (+1 replay)</button>
           </div>
+          <form id="sim-form" class="sim-form" novalidate>
+            <label for="sim-amount">Any amount</label>
+            <div class="sim-input">
+              <input id="sim-amount" name="amount" inputmode="decimal" autocomplete="off" placeholder="0.5" />
+              <span class="unit">BONUSD</span>
+            </div>
+            <button type="submit">Simulate</button>
+          </form>
           <p class="sim-error" id="sim-error" role="alert" hidden></p>
           <table class="journal">
             <thead>
               <tr>
-                <th scope="col">Amount</th>
+                <th scope="col">Attempt</th>
                 <th scope="col">Verdict</th>
-                <th scope="col">Ledger</th>
-                <th scope="col">Latency</th>
+                <th scope="col">Ledger · latency</th>
               </tr>
             </thead>
             <tbody id="journal-body">
-              <tr class="empty"><td colspan="4">No attempt yet.</td></tr>
+              <tr class="empty"><td colspan="3">No attempt yet.</td></tr>
             </tbody>
           </table>
         </div>
+
+        <ul class="links" id="links"></ul>
       </section>
 
       <section class="panel audit" aria-labelledby="audit-title">
-        <h2 id="audit-title">Audit — 7 checks (<code>pnpm verify</code>)</h2>
-        <p class="panel-sub" id="audit-summary">Running against testnet…</p>
+        <div class="audit-head">
+          <h2 id="audit-title">Audit — <code>pnpm verify</code>, in your browser</h2>
+          <button type="button" id="run">Run again</button>
+        </div>
+        <p class="panel-sub" id="audit-summary">Running 7 checks against testnet…</p>
+        <div class="banner" id="banner" role="alert" hidden>
+          <p id="banner-text"></p>
+          <button type="button" id="retry">Retry</button>
+        </div>
         <ol class="checks" id="checks"></ol>
 
-        <h3>Side-by-side &amp; recorded proofs</h3>
-        <p class="panel-sub">Confirmed on Stellar Testnet at setup.</p>
+        <h3>Recorded on testnet at setup</h3>
         <ul class="recorded">
           <li>
             <span class="tag fail">WITHOUT CLAWCAP</span>
-            Standard issuer clawed back <code>101 UNCAPUSD</code> (500 → 399) →
+            Plain issuer clawed back <code>101 UNCAPUSD</code> (500 → 399) →
             <span class="mono" id="rec-baseline"></span>
           </li>
           <li>
             <span class="tag pass">BLOCKED (expected)</span>
-            <code>ClawCap</code> rejected <code>101 BONUSD</code> →
-            <span class="mono" id="rec-101"></span>
-          </li>
-          <li>
-            <span class="tag pass">BLOCKED (expected)</span>
-            Classic <code>ClawbackOp</code> from locked issuer →
+            Classic <code>ClawbackOp</code> from the locked issuer →
             <span class="mono" id="rec-bypass"></span>
           </li>
           <li>
             <span class="tag pass">BLOCKED (expected)</span>
-            <code>open_case</code> by wrong role →
+            Finance tried to open a case itself →
             <span class="mono" id="rec-wrong-role"></span>
           </li>
         </ul>
@@ -149,15 +147,28 @@
 
     <section class="limits" aria-labelledby="limits-title">
       <h2 id="limits-title">Honest limits</h2>
-      <p><strong>Testnet only.</strong> BONUSD and UNCAPUSD are synthetic assets with no value.</p>
-      <p><strong>Burns, does not refund.</strong> Clawback destroys units; compensating a victim is a separate payment.</p>
-      <p><strong>Current balance only.</strong> Funds moved out before execution are out of reach.</p>
-      <p><strong>Fixed demo supply.</strong> No <code>mint</code> here; production issuers add a separate minter, freeze, and court-order escalation path.</p>
+      <p>
+        <strong>Burn, not refund.</strong> Clawback destroys the 100 duplicate units: it cancels a liability the
+        issuer never owed. Nobody is paid back, because nobody is owed.
+      </p>
+      <p>
+        <strong>Current balance only.</strong> If Kofi spent the duplicate first, those units are out of reach;
+        recovery becomes an ordinary payment request.
+      </p>
+      <p>
+        <strong>All three roles colluding</strong> can still open cases up to <code>max_window_cap</code> per
+        rolling window. The cap bounds the damage; it does not remove trust.
+      </p>
+      <p>
+        <strong>Testnet, fixed supply.</strong> BONUSD and UNCAPUSD have no value. No <code>mint</code> here; a
+        production issuer adds a separate minter role.
+      </p>
     </section>
 
     <footer class="foot">
       <p>
-        Deployed <span class="mono" id="deployed-at"></span> on Stellar testnet · CLI: <code>pnpm verify</code>.
+        Deployed <span class="mono" id="deployed-at"></span> on Stellar testnet · Same checks from a terminal:
+        <code>pnpm verify</code> · <a href="https://github.com/noegng/clawcap" target="_blank" rel="noopener">Source</a>
       </p>
     </footer>
 

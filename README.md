@@ -1,119 +1,138 @@
-# ClawCap — Bounded, Unbypassable Operational Clawback on Stellar
+# ClawCap — the payout that was paid twice
 
-> **Even when two authorized officers agree, they cannot claw back 101 units on a dispute capped at 100.**
+> **Kofi earned 400 BONUSD. A payroll bug paid him 100 twice. With ClawCap, even two officers cannot take 101 back — or touch his 400.**
 
-**[Live Testnet Verifier (no wallet required)](https://noegng.github.io/clawcap/)** · Built for **Stellar Hacks · Full Orbit** (Dec 2026, Protocol 30).
+**[Live app → noegng.github.io/clawcap](https://noegng.github.io/clawcap/)** · no wallet, no keys, runs against the real contract on Stellar testnet · Built for **Stellar Hacks · Full Orbit** (Dec 2026, Protocol 30).
+
+## For judges, 60 seconds
+
+1. **Open the [live app](https://noegng.github.io/clawcap/).** The right panel runs the same 7 checks as `pnpm verify` on load. Wait for **`7/7 checks passed`** (a few seconds).
+2. **Click `Try taking 101 (1% typo)`.** The live contract answers **`BLOCKED (expected) · Error(Contract, #11) ExceedsCaseCap`**. On the same row, a link shows the same 101 *succeeding* on a plain issuer (`500 → 399`).
+3. **Click `Try taking all 500 (drain Kofi)`, then `Re-run payout script (+1 replay)`.** Both are blocked with `#11`. Every click is a Soroban `simulateTransaction` against the deployed contract; nothing is signed.
+
+Prefer a terminal? `git clone https://github.com/noegng/clawcap.git && cd clawcap && pnpm install && pnpm verify` runs the same 7 checks with no account and no secret.
 
 ---
 
-## Why Classic Multisig Is Not Enough
+## The problem, as a story
 
-Regulated asset issuers on Stellar (tokenized deposits, digital vouchers, compliant stablecoins — see [SDF Q3 2026 report on U.S. Bank's freeze & clawback pilot](https://stellar.org/blog/foundation-news/q3-2026-the-rail-put-to-work)) enable **clawback** to recover funds in case of error, fraud, or dispute.
+Kofi is paid in BONUSD, a regulated payroll stablecoin on Stellar. This month he earned **400**. A retry bug in the payroll script sent the last batch twice, so his wallet holds **500 = 400 earned + 100 duplicate**.
 
-Today, clawback is **all-or-nothing**: a multisig controls *who* signs, never *how much* or *how many times*.
+The issuer must take back the 100. On Stellar, the tool for that is **clawback**: the issuer removes units from a holder's balance and they are burned. For a duplicate payout, burning is exactly right. The extra 100 is a liability the issuer never owed; destroying it restores the books. Nobody needs a refund, because nobody is owed one.
 
-| Check on a 100-unit dispute (holder starts with 500) | Classic Issuer / Multisig (`UNCAPUSD`) | **ClawCap (`BONUSD`)** |
+The trouble is that clawback is all-or-nothing. Whoever holds the issuer's keys can claw back **any amount, any number of times**. A multisig decides *who* signs, never *how much*. One extra digit, one re-run of the script, and Kofi loses wages he earned.
+
+**Who pays for that risk:** every regulated issuer of payroll tokens, stablecoins or tokenized deposits that must keep clawback switched on for compliance. That is no longer hypothetical: [SDF's Q3 2026 report](https://stellar.org/blog/foundation-news/q3-2026-the-rail-put-to-work) describes U.S. Bank testing freeze and clawback on Stellar.
+
+**ClawCap** makes clawback bounded and auditable:
+
+- **Support** opens case `#42` against Kofi's account, capped at **100**.
+- **Finance + Compliance** must both sign to execute it (2-of-2).
+- The contract allows `used + amount <= cap`, once. 101 fails. A replay of +1 fails. 500 fails.
+- The Classic issuer key is locked (`master_weight = 0`), so nobody can go around the contract.
+
+*(Support, Finance and Compliance are illustrative names for the `opener`, `executor_a` and `executor_b` addresses.)*
+
+## Before and after
+
+Same holder, same 500 balance, same intent: recover a 100 duplicate.
+
+| Attempt on Kofi's 500 | Plain issuer, no cap (`UNCAPUSD`) | **ClawCap (`BONUSD`)** |
 |---|---|---|
-| Typo or over-recovery of **101** | **Executes** (`500 → 399`) · [Testnet tx](https://stellar.expert/explorer/testnet/tx/549f9093d4cc7a4732e24cd18af8fce7e485602bdca30e2b11d6dff49a39ca4b) | **Blocked** (`Error(Contract, #11) ExceedsCaseCap`) |
-| Authorized recovery of **100** (2/2 quorum) | Executes | **Executes once** (`500 → 400`) · [Testnet tx](https://stellar.expert/explorer/testnet/tx/a42c74f64a5b341327ac74ce37f2f3e8b9f83de0ee04ead98888dd07ee0ee0fb) |
-| Replayed **+1** on the same dispute | **Executes again** | **Blocked** (`Error(Contract, #11) ExceedsCaseCap`) |
-| Direct Classic `ClawbackOp` bypass | **Executes** | **Blocked** (`tx_bad_auth`, `master_weight = 0`) |
+| Recover the **100** duplicate | Executes | **Executes once**, Finance + Compliance cosign (`500 → 400`) · [tx `a42c74…e0fb`](https://stellar.expert/explorer/testnet/tx/a42c74f64a5b341327ac74ce37f2f3e8b9f83de0ee04ead98888dd07ee0ee0fb) |
+| **101** (1% typo) | **Executes** (`500 → 399`) · [tx `549f90…ca4b`](https://stellar.expert/explorer/testnet/tx/549f9093d4cc7a4732e24cd18af8fce7e485602bdca30e2b11d6dff49a39ca4b) | **Blocked** · `Error(Contract, #11) ExceedsCaseCap` |
+| Re-run the script (**+1** replay) | Executes again | **Blocked** · `#11` |
+| Take all **500** | Executes | **Blocked** · `#11` |
+| Skip the contract: Classic `ClawbackOp` | Executes | **Blocked** · `tx_bad_auth` (`master_weight = 0`) |
 
 ```mermaid
 flowchart LR
-  Opener["Opener (Role 1)"] -->|"open_case(#42, target, cap=100)"| ClawCap["ClawCap Contract (Immutable SAC Admin)"]
-  Exec["Executor A + B (Role 2, 2/2 Quorum)"] -->|"execute_clawback(101)"| Reject["BLOCKED (#11 ExceedsCaseCap)"]
-  Exec -->|"execute_clawback(100)"| ClawCap
-  ClawCap -->|"used += 100, then sac.clawback(100)"| SAC["BONUSD SAC (500 -> 400)"]
-  Issuer["Classic Issuer (master_weight = 0)"] -.->|"ClawbackOp bypass"| ClassicReject["BLOCKED (tx_bad_auth)"]
+  Support["Support (opener)"] -->|"open_case(#42, Kofi, cap = 100)"| ClawCap["ClawCap contract<br/>immutable SAC admin"]
+  Officers["Finance + Compliance<br/>(2/2 quorum)"] -->|"execute_clawback(100)"| ClawCap
+  Officers -->|"101 · +1 · 500"| Blocked["BLOCKED<br/>#11 ExceedsCaseCap"]
+  ClawCap -->|"used += 100, then sac.clawback(100)"| SAC["BONUSD SAC<br/>Kofi: 500 → 400"]
+  Issuer["Classic issuer<br/>master_weight = 0"] -.->|"ClawbackOp"| Bad["BLOCKED<br/>tx_bad_auth"]
 ```
 
----
-
-## Verify Live on Stellar Testnet in 1 Command (Zero Keys Needed)
+## Verify it yourself in one command
 
 ```bash
-git clone https://github.com/noegng/clawcap.git
-cd clawcap
-pnpm install
-pnpm verify
+pnpm install && pnpm verify
 ```
 
-`pnpm verify` reads [`deployments/testnet.json`](deployments/testnet.json) and [`deployments/testnet-proof.json`](deployments/testnet-proof.json), queries **Horizon** and **Soroban RPC** live, and independently checks **7/7 proofs**:
-1. Zero Stellar secret keys (`S...`) in deployment artifacts.
-2. Classic issuer account permanently locked (`master_weight = 0`, `active_signers = 0`).
-3. `sac.admin()` equals the deployed `ClawCap` contract ID.
-4. `100 BONUSD` clawback transaction confirmed on-chain & holder's live balance dropped `500 → 400 BONUSD`.
-5. Live RPC simulation `execute_clawback(101 BONUSD)` fails with `Error(Contract, #11)`.
-6. Live RPC simulation `execute_clawback(+1 BONUSD)` replay fails with `Error(Contract, #11)`.
-7. **Side-by-side baseline**: on `UNCAPUSD` (standard issuer without ClawCap), `101 UNCAPUSD` succeeded (`500 → 399`).
+`pnpm verify` reads [`deployments/testnet.json`](deployments/testnet.json) and [`deployments/testnet-proof.json`](deployments/testnet-proof.json), then queries Horizon and Soroban RPC live:
 
-*(If Stellar Testnet resets or the case expires after ledger `6950571`, run `pnpm demo:setup` to deploy a fresh instance via Friendbot in ~90 s.)*
+1. No Stellar secret key (`S…`) in the deployment artifacts.
+2. Classic issuer locked on Horizon (`master_weight = 0`, `active_signers = 0`).
+3. `sac.admin()` equals the deployed ClawCap contract.
+4. The 100 BONUSD clawback is confirmed on-chain and Kofi's live balance is 400.
+5. Simulating `execute_clawback(101)` fails with `Error(Contract, #11)`.
+6. Simulating a `+1` replay fails with `Error(Contract, #11)`.
+7. Baseline: on `UNCAPUSD`, a plain issuer clawed back 101 (`500 → 399`).
 
-### Local Test Suites & Live Browser Verifier
+The case expires at ledger `6950571` (about 35 days after setup). If testnet resets or the case expires, `pnpm demo:setup` deploys a fresh instance through Friendbot in about 90 s.
+
+### Tests and local app
 
 ```bash
-cargo test                             # 23 Soroban contract invariant tests (unit + real test SAC)
-pnpm test                              # 14 TypeScript verification core tests
-pnpm --dir web install && pnpm web:dev # Static live browser verifier (auto-runs 7/7 + interactive RPC simulator)
-pnpm demo:setup                        # Deploy a brand-new BONUSD + UNCAPUSD + ClawCap on Testnet
+cargo test                              # 23 Soroban tests: the 5 invariants, positive and negative
+pnpm test                               # 14 TypeScript tests for the verification core
+pnpm --dir web install && pnpm web:dev  # the live app, locally
 ```
 
-**Prerequisites**: Node.js ≥ 22, `pnpm` (v10–12). Rust (`wasm32v1-none`) & `stellar-cli` 30.x are only needed to run `cargo test` or rebuild `.wasm`.
+Node.js ≥ 22 and pnpm are enough for `pnpm verify`. Rust (`wasm32v1-none`) and `stellar-cli` 30.x are only needed for `cargo test` or to rebuild the `.wasm`.
 
----
+## Testnet evidence (Protocol 30)
 
-## Live Testnet Evidence (Protocol 30)
-
-| Artifact | Value / Link |
+| Artifact | Value |
 |---|---|
-| Protected Asset (`BONUSD`) | Issued by [`GBLOOC...3SYT`](https://stellar.expert/explorer/testnet/account/GBLOOCGAG64MPKAPC5KP4L7TYKKN7LUNZ22R46G3OJS3ZIRQ5UW73SYT) (`master_weight = 0`, `0` active signers) |
-| SAC Contract | [`CCFCQX...QLNR`](https://stellar.expert/explorer/testnet/contract/CCFCQXWBCKPEYCQUGRZPOSW2IH6ZPOIGA6N4VJQWUDW5GC6BIHLTQLNR) (`admin = ClawCap`) |
-| ClawCap Contract | [`CDFALD...5VHY`](https://stellar.expert/explorer/testnet/contract/CDFALDCDHNUV5YRZP3U75REJO6LNIL2GA6OWBGYVC2V6QKBWMT6U5VHY) |
-| Open Case `#42` (`cap = 100 BONUSD`, expiry `6950571`) | [`d12638...84b2`](https://stellar.expert/explorer/testnet/tx/d12638895011ed6bef345d143180ba4d1f7185ddc892903ae3b86392a20d84b2) |
-| Execute `101 BONUSD` | **Blocked** (`Error(Contract, #11) ExceedsCaseCap`), balance unchanged (`500 BONUSD`) |
-| Execute `100 BONUSD` (2/2 quorum) | [`a42c74...e0fb`](https://stellar.expert/explorer/testnet/tx/a42c74f64a5b341327ac74ce37f2f3e8b9f83de0ee04ead98888dd07ee0ee0fb) (ledger `6350573`, balance `500 → 400 BONUSD`) |
-| Replay `+1 BONUSD` | **Blocked** (`Error(Contract, #11) ExceedsCaseCap`), balance unchanged (`400 BONUSD`) |
-| Classic `ClawbackOp` bypass | **Blocked** (`tx_bad_auth`, issuer locked) |
-| Wrong-role `open_case` by `executorA` | **Blocked on-chain** ([`3414b1...2e02`](https://stellar.expert/explorer/testnet/tx/3414b1acd2048ecb5e3ea79a2ae30f2ede0ce6630153aac05328c6d87a3c2e02)) |
-| **Baseline (no ClawCap)** `101 UNCAPUSD` | **Succeeded** ([`549f90...ca4b`](https://stellar.expert/explorer/testnet/tx/549f9093d4cc7a4732e24cd18af8fce7e485602bdca30e2b11d6dff49a39ca4b), ledger `6350579`, balance `500 → 399 UNCAPUSD`) |
+| BONUSD issuer (locked) | [`GBLOOC…3SYT`](https://stellar.expert/explorer/testnet/account/GBLOOCGAG64MPKAPC5KP4L7TYKKN7LUNZ22R46G3OJS3ZIRQ5UW73SYT) · `master_weight = 0`, 0 active signers |
+| BONUSD SAC | [`CCFCQX…QLNR`](https://stellar.expert/explorer/testnet/contract/CCFCQXWBCKPEYCQUGRZPOSW2IH6ZPOIGA6N4VJQWUDW5GC6BIHLTQLNR) · `admin = ClawCap` |
+| ClawCap contract | [`CDFALD…5VHY`](https://stellar.expert/explorer/testnet/contract/CDFALDCDHNUV5YRZP3U75REJO6LNIL2GA6OWBGYVC2V6QKBWMT6U5VHY) |
+| Kofi (holder) | [`GBPUHG…XTVI`](https://stellar.expert/explorer/testnet/account/GBPUHGSLCYSJZULXDBK5NLX6MQIMXGTVO4YSP3RCHJQWKDOHSADRXTVI) |
+| Case `#42` opened (cap 100, expiry `6950571`) | [`d12638…84b2`](https://stellar.expert/explorer/testnet/tx/d12638895011ed6bef345d143180ba4d1f7185ddc892903ae3b86392a20d84b2) |
+| 101 BONUSD | Blocked · `#11`, balance stays 500 |
+| 100 BONUSD, 2/2 | [`a42c74…e0fb`](https://stellar.expert/explorer/testnet/tx/a42c74f64a5b341327ac74ce37f2f3e8b9f83de0ee04ead98888dd07ee0ee0fb) · ledger `6350573`, `500 → 400` |
+| +1 replay | Blocked · `#11`, balance stays 400 |
+| Classic `ClawbackOp` | Blocked · `tx_bad_auth` |
+| Executor tries `open_case` | Failed on-chain · [`3414b1…2e02`](https://stellar.expert/explorer/testnet/tx/3414b1acd2048ecb5e3ea79a2ae30f2ede0ce6630153aac05328c6d87a3c2e02) |
+| Baseline: 101 UNCAPUSD, no ClawCap | **Succeeded** · [`549f90…ca4b`](https://stellar.expert/explorer/testnet/tx/549f9093d4cc7a4732e24cd18af8fce7e485602bdca30e2b11d6dff49a39ca4b) · ledger `6350579`, `500 → 399` |
 
----
+## How it works
 
-## Architecture & Security Invariants
-
-| Feature | Stellar Primitive | Code |
+| What | Stellar primitive | Code |
 |---|---|---|
-| Protocol-level clawback on a standard asset | Classic `AUTH_REVOCABLE \| AUTH_CLAWBACK_ENABLED` + SAC (`CAP-46-06`) | [`scripts/setup-and-demo.ts`](scripts/setup-and-demo.ts) |
-| Contract-enforced admin policy | `sac.set_admin(clawcap)` + `token::StellarAssetClient::clawback` | [`contracts/clawcap/src/lib.rs`](contracts/clawcap/src/lib.rs) |
-| Elimination of Classic issuer bypass | `SetOptions(masterWeight: 0)` verified on Horizon | [`scripts/lib/verify-core.ts`](scripts/lib/verify-core.ts) |
-| Per-case cap, anti-replay, rolling window, expiry | Persistent Soroban storage + checks-effects-interactions | [`contracts/clawcap/src/lib.rs`](contracts/clawcap/src/lib.rs) |
-| Role separation & 2/2 execution quorum | `require_auth()` on distinct `Address`es (G-accounts or custom accounts) | [`contracts/clawcap/src/lib.rs`](contracts/clawcap/src/lib.rs) |
+| Clawback on a standard asset | Classic `AUTH_REVOCABLE \| AUTH_CLAWBACK_ENABLED` + Stellar Asset Contract | [`scripts/setup-and-demo.ts`](scripts/setup-and-demo.ts) |
+| Policy enforced by a contract | `sac.set_admin(clawcap)` + `StellarAssetClient::clawback` | [`contracts/clawcap/src/lib.rs`](contracts/clawcap/src/lib.rs) |
+| No way around the contract | `SetOptions(masterWeight: 0)`, checked on Horizon | [`scripts/lib/verify-core.ts`](scripts/lib/verify-core.ts) |
+| Per-case cap, anti-replay, rolling window, expiry | Persistent Soroban storage, state updated before the SAC call | [`contracts/clawcap/src/lib.rs`](contracts/clawcap/src/lib.rs) |
+| Role separation, 2/2 quorum | `require_auth()` on three distinct addresses | [`contracts/clawcap/src/lib.rs`](contracts/clawcap/src/lib.rs) |
+| Live app, zero backend | Horizon REST + Soroban RPC `simulateTransaction` | [`web/src/stellar.ts`](web/src/stellar.ts) |
 
-See [`CONTRACTS.md`](CONTRACTS.md) for the frozen interface and error code specification (`1..=11`).
+Interface and error codes (`1..=11`): [`CONTRACTS.md`](CONTRACTS.md).
 
-### Security Invariants (all tested in `cargo test`)
-1. **Strict cap & anti-replay**: `amount > 0` and `used + amount <= cap` (`101` and `+1` fail with `#11`).
-2. **Role separation**: `opener`, `executor_a`, `executor_b` must be distinct; executors cannot open cases, opener cannot execute.
-3. **2-of-2 quorum**: `execute_clawback` fails if either `executor_a` or `executor_b` does not authorize.
-4. **Immutable bounds & expiry**: `cap <= max_case_cap`, rolling `max_window_cap` per target, unique `case_id`, `ledger <= expiry_ledger`.
-5. **No backdoors**: `init` runs once; no `upgrade`, `set_admin`, or `mint` methods exist; Classic issuer is locked.
+**Security invariants, each covered by `cargo test`:**
 
----
+1. **Strict cap, no replay**: `amount > 0` and `used + amount <= cap`; 101 and +1 fail with `#11` and leave the balance unchanged.
+2. **Role separation**: `opener`, `executor_a`, `executor_b` must differ; executors cannot open cases, the opener cannot execute.
+3. **2-of-2 quorum**: execution fails unless both executors authorize.
+4. **Fixed bounds and expiry**: `cap <= max_case_cap`, a rolling `max_window_cap` per target, unique `case_id`, no execution after `expiry_ledger`.
+5. **No backdoor**: `init` runs once; there is no `upgrade`, `set_admin` or `mint`; the Classic issuer is locked.
 
-## Regulatory Fit & Production Path
+## Regulatory fit and production path
 
-ClawCap models **on-chain operational due process** for day-to-day dispute/error recoveries, not a way to block lawful court orders:
-- **Minting (`mint`)**: this demo locks the Classic issuer after pre-minting a fixed supply so the judge can audit a zero-backdoor contract in 5 minutes. A production issuer retains minting by adding a separate `minter`-gated `mint()` entry point inside the SAC admin contract (distinct from `opener` and `executors`).
-- **Account freeze (`set_authorized`)**: a production issuer would similarly expose a role-gated, time-bounded `set_authorized()` path through the same SAC admin contract rather than leaving Classic keys unlocked.
-- **Court orders above `max_case_cap`**: a production deployment adds a dedicated **escalation lane** (e.g., higher quorum + public timelock + on-chain order hash) so routine operations remain strictly capped while lawful seizures remain executable with full auditability.
+ClawCap covers routine corrections such as duplicate payouts and operator errors. It does not stand in the way of a lawful order.
 
-## Honest Limits
+- **Minting.** The demo pre-mints a fixed supply, then locks the issuer, so a judge can audit a contract with no backdoor in minutes. A production issuer adds a `mint()` entry point gated by a separate `minter` role in the same admin contract.
+- **Freezing an account.** Likewise, a role-gated, time-bounded `set_authorized()` path in the admin contract, instead of leaving Classic keys live.
+- **Court orders above the cap.** A separate escalation lane (higher quorum, public timelock, on-chain hash of the order) keeps everyday operations capped while lawful seizures stay possible and auditable.
 
-- **Clawback burns units**: on Stellar, `clawback` destroys recovered units; it does not automatically refund a third party.
-- **Funds already moved**: if a holder transfers funds away before execution, those units are out of reach on that account.
-- **Collusion across all roles**: if `opener`, `executor_a`, and `executor_b` all collude, they can open cases up to `max_window_cap` per rolling window.
-- **Testnet assets**: `BONUSD` and `UNCAPUSD` are synthetic testnet assets with no real value.
+## Honest limits
+
+- **Burn, not refund.** Clawback destroys the recovered units. For a duplicate payout that is the point: it cancels a liability the issuer never owed. It never pays anyone back.
+- **Current balance only.** If Kofi spends the duplicate before execution, those units are out of reach; recovery becomes an ordinary payment request.
+- **All three roles colluding** can still open cases up to `max_window_cap` per rolling window. The cap bounds the damage; it does not remove trust.
+- **Testnet only.** BONUSD and UNCAPUSD are synthetic assets with no value. No user trials have taken place yet.
 
 ## License
 

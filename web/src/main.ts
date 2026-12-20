@@ -3,6 +3,7 @@ import { decimalToStroops, STROOPS_PER_UNIT } from '../../scripts/lib/verify-cor
 import {
   CHECK_NAMES,
   describeRejection,
+  DRAIN_STROOPS,
   EXPECTED_HOLDER_AFTER_STROOPS,
   OVER_CAP_STROOPS,
   REPLAY_STROOPS,
@@ -59,15 +60,14 @@ caseLink.href = explorer.tx(proof.openCaseTxHash);
 
 el('rec-admin').textContent = short(proof.sacAdminContractId);
 el('rec-tx').replaceChildren(
-  link(explorer.tx(proof.accept100TxHash), short(proof.accept100TxHash, 8, 4)),
+  link(explorer.tx(proof.accept100TxHash), short(proof.accept100TxHash, 6, 4)),
   document.createElement('br'),
-  `ledger ${proof.accept100Ledger}`,
+  `500 → 400 · ledger ${proof.accept100Ledger}`,
 );
-el('rec-baseline').replaceChildren(
-  link(explorer.tx(proof.baselineAccept101TxHash), short(proof.baselineAccept101TxHash, 8, 4)),
-);
+const baselineLink = (): HTMLAnchorElement =>
+  link(explorer.tx(proof.baselineAccept101TxHash), short(proof.baselineAccept101TxHash, 6, 4));
+el('rec-baseline').replaceChildren(baselineLink());
 el('rec-bypass').textContent = proof.rejectClassicBypassError;
-el('rec-101').textContent = `${proof.reject101Error} ExceedsCaseCap`;
 const wrongRoleHashMatch = /[0-9a-f]{64}/i.exec(proof.rejectExecutorOpenCaseError);
 if (wrongRoleHashMatch) {
   const hash = wrongRoleHashMatch[0];
@@ -84,7 +84,7 @@ const linkItems: [string, string, string][] = [
   ['ClawCap contract', explorer.contract(deployment.clawcapContractId), deployment.clawcapContractId],
   ['BONUSD asset contract (SAC)', explorer.contract(deployment.sacContractId), deployment.sacContractId],
   ['Classic issuer account', explorer.account(deployment.issuerPublicKey), deployment.issuerPublicKey],
-  ['Holder (case target)', explorer.account(deployment.holderPublicKey), deployment.holderPublicKey],
+  ['Kofi (holder, case target)', explorer.account(deployment.holderPublicKey), deployment.holderPublicKey],
   ['open_case tx (#42)', explorer.tx(proof.openCaseTxHash), proof.openCaseTxHash],
 ];
 el('links').replaceChildren(
@@ -155,10 +155,11 @@ async function refreshCase(): Promise<void> {
   try {
     const live = await readCase();
     const pct = live.cap > 0n ? Number((live.used * 1000n) / live.cap) / 10 : 0;
-    el('cap-figure').textContent = `${formatBonusd(live.used)} / ${formatBonusd(live.cap)} BONUSD`;
-    const fill = el('cap-fill');
-    fill.style.width = `${Math.min(pct, 100)}%`;
-    fill.classList.toggle('full', live.used >= live.cap);
+    const spent = live.used >= live.cap;
+    el('cap-figure').textContent = spent
+      ? `${formatBonusd(live.used)} / ${formatBonusd(live.cap)} recovered once & burned`
+      : `${formatBonusd(live.used)} / ${formatBonusd(live.cap)} recovered`;
+    el('dup-fill').style.width = `${Math.min(pct, 100)}%`;
     const ledgersLeft = live.expiryLedger - live.latestLedger;
     foot.textContent =
       ledgersLeft >= 0
@@ -174,10 +175,10 @@ async function refreshCase(): Promise<void> {
 
 async function runVerification(): Promise<void> {
   runButton.disabled = true;
-  runButton.textContent = 'Verifying…';
   banner.hidden = true;
   const summary = el('audit-summary');
-  summary.textContent = 'Running against testnet…';
+  summary.textContent = 'Running 7 checks against testnet…';
+  summary.className = 'panel-sub';
   for (const row of checkRows) {
     row.status.className = 'tag wait';
     row.status.textContent = '[ … ]';
@@ -210,7 +211,6 @@ async function runVerification(): Promise<void> {
     banner.hidden = false;
   }
   runButton.disabled = false;
-  runButton.textContent = 'Run again';
 }
 
 runButton.addEventListener('click', () => void runVerification());
@@ -222,16 +222,31 @@ const journal = el('journal-body');
 const simError = el('sim-error');
 const simButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.sim button'));
 
-async function attempt(amountStroops: bigint): Promise<void> {
+const ATTACKS = {
+  drain: { label: 'Drain all 500', stroops: DRAIN_STROOPS },
+  typo: { label: '101 (1% typo)', stroops: OVER_CAP_STROOPS },
+  replay: { label: '+1 replay', stroops: REPLAY_STROOPS },
+} as const;
+type AttackName = keyof typeof ATTACKS;
+const isAttack = (name: string | undefined): name is AttackName => name !== undefined && name in ATTACKS;
+
+/** The same 101 on a plain issuer, recorded at setup: shown beside the live refusal. */
+function baselineContrast(): HTMLElement {
+  const note = document.createElement('span');
+  note.className = 'contrast';
+  note.append('Without ClawCap (UNCAPUSD), 101 succeeded: 500 → 399 · ', baselineLink());
+  return note;
+}
+
+async function attempt(amountStroops: bigint, label?: string): Promise<void> {
   simError.hidden = true;
   simButtons.forEach((b) => (b.disabled = true));
   const row = document.createElement('tr');
-  const cells = Array.from({ length: 4 }, () => document.createElement('td'));
+  const cells = Array.from({ length: 3 }, () => document.createElement('td'));
   cells[0]!.className = 'mono';
-  cells[0]!.textContent = `${formatBonusd(amountStroops)} BONUSD`;
+  cells[0]!.textContent = label ?? `${formatBonusd(amountStroops)} BONUSD`;
   setTag(cells[1]!, 'wait', 'SIMULATING…');
   cells[2]!.className = 'mono';
-  cells[3]!.className = 'mono';
   row.append(...cells);
   journal.querySelector('.empty')?.remove();
   journal.prepend(row);
@@ -241,22 +256,25 @@ async function attempt(amountStroops: bigint): Promise<void> {
     if (sim.ok) {
       setTag(cells[1]!, 'fail', 'WOULD SUCCEED', '(unexpected — simulation only, not submitted)');
     } else {
-      setTag(cells[1]!, 'pass', 'BLOCKED (expected)', describeRejection(sim));
+      setTag(cells[1]!, 'pass', 'BLOCKED (expected)', `· ${describeRejection(sim)}`);
+      if (amountStroops === OVER_CAP_STROOPS) {
+        cells[1]!.append(baselineContrast());
+      }
     }
-    cells[2]!.textContent = String(sim.latestLedger);
-    cells[3]!.textContent = `${sim.latencyMs} ms`;
+    cells[2]!.textContent = `${sim.latestLedger} · ${sim.latencyMs} ms`;
   } catch (err) {
     setTag(cells[1]!, 'wait', 'NO ANSWER', err instanceof Error ? err.message : String(err));
     cells[2]!.textContent = '—';
-    cells[3]!.textContent = '—';
   } finally {
     simButtons.forEach((b) => (b.disabled = false));
   }
 }
 
-for (const button of document.querySelectorAll<HTMLButtonElement>('[data-amount]')) {
-  const amount = button.dataset.amount === '101' ? OVER_CAP_STROOPS : REPLAY_STROOPS;
-  button.addEventListener('click', () => void attempt(amount));
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-attack]')) {
+  const name = button.dataset.attack;
+  if (!isAttack(name)) continue;
+  const { label, stroops } = ATTACKS[name];
+  button.addEventListener('click', () => void attempt(stroops, label));
 }
 
 el<HTMLFormElement>('sim-form').addEventListener('submit', (event) => {

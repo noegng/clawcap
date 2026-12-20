@@ -92,10 +92,10 @@ button.primary:hover:not(:disabled) {
   border-bottom: 2px solid var(--ink);
 }
 .masthead h1 {
-  font-size: clamp(1.6rem, 3.6vw, 2.6rem);
+  font-size: clamp(1.5rem, 3.2vw, 2.375rem);
   font-weight: 700;
   letter-spacing: -0.01em;
-  max-width: 26ch;
+  max-width: 34ch;
 }
 .masthead .num {
   font-family: var(--mono);
@@ -108,12 +108,6 @@ button.primary:hover:not(:disabled) {
   color: var(--muted);
   font-size: 1.0625rem;
 }
-.action {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem 1rem;
-}
 .action-note {
   margin: 0;
   color: var(--muted);
@@ -121,7 +115,7 @@ button.primary:hover:not(:disabled) {
 }
 
 .banner {
-  margin-top: 1.25rem;
+  margin: 0 0 1rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -178,41 +172,57 @@ button.primary:hover:not(:disabled) {
   font-weight: 600;
 }
 
-/* ---------- cap gauge ---------- */
+/* ---------- payout split: 400 earned + 100 duplicate ---------- */
 
-.cap {
+.split {
   margin: 1.25rem 0 1.5rem;
 }
-.cap-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  font-weight: 600;
-}
-.cap-head .mono {
-  font-size: 1.125rem;
-}
-.cap-track {
-  position: relative;
-  height: 14px;
-  margin: 0.5rem 0;
+.split-track {
+  display: grid;
+  grid-template-columns: 4fr 1fr;
+  height: 2.25rem;
   border: 1px solid var(--ink);
-  background: repeating-linear-gradient(
-    to right,
-    transparent 0,
-    transparent calc(10% - 1px),
-    var(--rule) calc(10% - 1px),
-    var(--rule) 10%
-  );
+  font: 600 0.8125rem/1 var(--sans);
 }
-.cap-fill {
-  height: 100%;
+.seg {
+  display: flex;
+  align-items: center;
+  padding: 0 0.625rem;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.seg.earned {
+  background: var(--pass-bg);
+  color: var(--pass);
+  border-right: 1px solid var(--ink);
+}
+.seg.dup {
+  position: relative;
+  justify-content: center;
+  padding: 0 0.25rem;
+}
+.seg.dup span {
+  position: relative;
+}
+.dup-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
   width: 0;
-  background: var(--ink);
+  background: repeating-linear-gradient(-45deg, var(--rule) 0 4px, var(--sheet) 4px 8px);
   transition: width 400ms ease-out;
 }
-.cap-fill.full {
-  background: var(--amber);
+.split-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin: 0.5rem 0 0.25rem;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.split-legend .mono {
+  color: var(--ink);
+  font-weight: 600;
 }
 .cap-foot {
   margin: 0;
@@ -300,11 +310,23 @@ tbody th {
 .sim {
   margin-top: 0.5rem;
 }
+.sim-form {
+  margin-top: 0.75rem;
+}
+.contrast {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--fail);
+}
+.contrast a {
+  color: var(--fail);
+}
 .sim-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: flex-end;
+  display: grid;
+  gap: 0.5rem;
+}
+.sim-controls button {
+  text-align: left;
 }
 .sim-form {
   display: flex;
@@ -356,6 +378,20 @@ tbody th {
 }
 
 /* ---------- audit ---------- */
+
+.audit-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+.audit-head button {
+  white-space: nowrap;
+  min-height: 36px;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.875rem;
+}
 
 .checks {
   list-style: none;
@@ -481,7 +517,7 @@ tbody th {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cap-fill {
+  .dup-fill {
     transition: none;
   }
 }

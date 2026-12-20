@@ -20,6 +20,7 @@ import {
   type Simulation,
 } from './stellar';
 
+export const DRAIN_STROOPS = 5_000_000_000n; // 500 BONUSD, Kofi's whole payout
 export const OVER_CAP_STROOPS = 1_010_000_000n; // 101 BONUSD
 export const REPLAY_STROOPS = 10_000_000n; // 1 BONUSD
 export const EXPECTED_HOLDER_AFTER_STROOPS = 4_000_000_000n; // 400 BONUSD
