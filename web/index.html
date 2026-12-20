@@ -15,7 +15,10 @@
       <div class="comic" id="comic">
         <header class="story-bar">
           <p class="story-brand">ClawCap <span>· a 60-second story, live on Stellar testnet</span></p>
-          <a class="story-skip" href="#proof">Skip to proof →</a>
+          <div class="story-actions">
+            <button type="button" class="story-sound" id="sound" aria-pressed="true">♪ Sound on</button>
+            <a class="story-skip" href="#proof">Skip to proof →</a>
+          </div>
         </header>
         <div class="stage">
           <canvas id="comic-canvas" width="480" height="270" role="img" aria-label=""></canvas>
