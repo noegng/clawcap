@@ -7,8 +7,8 @@ import { mountStory } from './story/story';
 // Two views on one page: the comic (default) and the engineers' proof (#proof).
 const storyView = document.getElementById('story-view')!;
 const proofView = document.getElementById('proof-view')!;
-const story = mountStory();
 const music = mountMusic(document.getElementById('sound') as HTMLButtonElement);
+const story = mountStory(music.cue);
 
 function route(): void {
   const proof = location.hash === '#proof';

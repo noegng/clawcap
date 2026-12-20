@@ -17,9 +17,14 @@ const ARP = [0, 1, 2, 3, 2, 1, 2, 1];
 
 const freq = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
 
+/** Short sound effects the comic plays on story beats. */
+export type Cue = 'page' | 'coin' | 'glitch' | 'whoosh' | 'grab' | 'blocked' | 'nosignal' | 'key' | 'burn' | 'shred' | 'win';
+
 export interface Music {
   /** The comic plays music; the proof view stays silent. */
   setActive(active: boolean): void;
+  /** Plays a sound effect now, if sound is on. */
+  cue(cue: Cue): void;
 }
 
 export function mountMusic(button: HTMLButtonElement): Music {
@@ -55,12 +60,14 @@ export function mountMusic(button: HTMLButtonElement): Music {
     window.setInterval(schedule, 25);
   }
 
-  function note(type: OscillatorType, midi: number, at: number, length: number, level: number, attack = 0.005): void {
+  /** One oscillator with a percussive envelope; `slideTo` bends the pitch over the note. */
+  function note(type: OscillatorType, hz: number, at: number, length: number, level: number, attack = 0.005, slideTo?: number): void {
     const { ctx, out } = audio!;
     const osc = ctx.createOscillator();
     const env = ctx.createGain();
     osc.type = type;
-    osc.frequency.value = freq(midi);
+    osc.frequency.setValueAtTime(hz, at);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, at + length);
     env.gain.setValueAtTime(0, at);
     env.gain.linearRampToValueAtTime(level, at + attack);
     env.gain.exponentialRampToValueAtTime(0.0001, at + length);
@@ -69,28 +76,68 @@ export function mountMusic(button: HTMLButtonElement): Music {
     osc.stop(at + length + 0.05);
   }
 
-  function hat(at: number): void {
-    const { ctx, out, noise } = audio!;
+  /** Filtered noise; the filter sweeps from `from` to `to` Hz. */
+  function noise(at: number, length: number, type: BiquadFilterType, from: number, to: number, level: number): void {
+    const { ctx, out, noise: buffer } = audio!;
     const src = ctx.createBufferSource();
-    src.buffer = noise;
-    const band = ctx.createBiquadFilter();
-    band.type = 'highpass';
-    band.frequency.value = 7000;
+    src.buffer = buffer;
+    src.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.setValueAtTime(from, at);
+    filter.frequency.exponentialRampToValueAtTime(to, at + length);
     const env = ctx.createGain();
-    env.gain.setValueAtTime(0.12, at);
-    env.gain.exponentialRampToValueAtTime(0.0001, at + 0.05);
-    src.connect(band).connect(env).connect(out);
+    env.gain.setValueAtTime(level, at);
+    env.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    src.connect(filter).connect(env).connect(out);
     src.start(at);
-    src.stop(at + 0.06);
+    src.stop(at + length + 0.02);
+  }
+
+  const SFX: Record<Cue, (at: number) => void> = {
+    page: (at) => note('square', 990, at, 0.06, 0.12),
+    coin: (at) => {
+      note('square', freq(83), at, 0.07, 0.18);
+      note('square', freq(88), at + 0.07, 0.2, 0.18);
+    },
+    glitch: (at) => {
+      [74, 62, 77, 58].forEach((m, k) => note('square', freq(m), at + k * 0.045, 0.04, 0.14));
+      noise(at, 0.2, 'bandpass', 3000, 900, 0.25);
+    },
+    whoosh: (at) => noise(at, 0.35, 'bandpass', 600, 2400, 0.3),
+    grab: (at) => {
+      note('square', 320, at, 0.22, 0.22, 0.005, 90);
+      noise(at, 0.08, 'lowpass', 1200, 200, 0.4);
+    },
+    blocked: (at) => {
+      noise(at, 0.12, 'highpass', 5000, 2000, 0.3);
+      note('square', 220, at, 0.12, 0.2);
+      note('square', 156, at + 0.13, 0.22, 0.2);
+    },
+    nosignal: (at) => note('triangle', 520, at, 0.4, 0.2, 0.01, 300),
+    key: (at) => {
+      noise(at, 0.03, 'highpass', 6000, 4000, 0.35);
+      note('triangle', 1400, at + 0.03, 0.05, 0.15);
+    },
+    burn: (at) => noise(at, 0.7, 'lowpass', 4000, 250, 0.3),
+    shred: (at) => {
+      note('sawtooth', 70, at, 0.9, 0.12, 0.05);
+      noise(at, 0.9, 'bandpass', 900, 500, 0.22);
+    },
+    win: (at) => [72, 76, 79, 84].forEach((m, k) => note('square', freq(m), at + k * 0.08, 0.12, 0.13)),
+  };
+
+  function hat(at: number): void {
+    noise(at, 0.05, 'highpass', 7000, 7000, 0.12);
   }
 
   function play(at: number): void {
     const bar = BARS[Math.floor(step / 16) % BARS.length]!;
     const i = step % 16;
-    if (i === 0) for (const n of bar.chord) note('sawtooth', n - 12, at, STEP * 16, 0.05, 0.5);
-    if (i % 4 === 0) note('triangle', bar.bass, at, STEP * 3, 0.45);
+    if (i === 0) for (const n of bar.chord) note('sawtooth', freq(n - 12), at, STEP * 16, 0.05, 0.5);
+    if (i % 4 === 0) note('triangle', freq(bar.bass), at, STEP * 3, 0.45);
     const tones = [...bar.chord, bar.chord[0]! + 12];
-    note('square', tones[ARP[i % ARP.length]!]!, at, STEP * 0.9, 0.07);
+    note('square', freq(tones[ARP[i % ARP.length]!]!), at, STEP * 0.9, 0.07);
     if (i % 4 === 2) hat(at);
   }
 
@@ -105,7 +152,7 @@ export function mountMusic(button: HTMLButtonElement): Music {
 
   function sync(): void {
     button.setAttribute('aria-pressed', String(!muted));
-    button.textContent = muted ? '♪ Sound off' : '♪ Sound on';
+    button.textContent = muted ? '♪ Off' : '♪ On';
     if (!audio) return;
     const audible = !muted && active && !document.hidden;
     void (audible ? audio.ctx.resume() : audio.ctx.suspend());
@@ -133,6 +180,10 @@ export function mountMusic(button: HTMLButtonElement): Music {
     setActive(next: boolean): void {
       active = next;
       sync();
+    },
+    cue(cue: Cue): void {
+      if (muted || !active || !audio || audio.ctx.state !== 'running') return;
+      SFX[cue](audio.ctx.currentTime + 0.01);
     },
   };
 }

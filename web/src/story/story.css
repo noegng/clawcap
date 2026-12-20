@@ -76,6 +76,7 @@ body[data-view='story'] {
   margin-bottom: 0.75rem;
 }
 .story-brand {
+  flex: 1 1 12rem;
   margin: 0;
   font: 700 1rem/1.2 var(--mono);
   letter-spacing: 0.04em;
@@ -99,6 +100,7 @@ body[data-view='story'] {
 .story-actions {
   display: flex;
   gap: 0.5rem;
+  margin-left: auto;
 }
 .story-sound {
   font: 600 0.875rem/1 var(--mono);

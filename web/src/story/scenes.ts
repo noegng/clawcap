@@ -33,6 +33,7 @@ import {
   type CoinKind,
   type Mood,
 } from './art';
+import type { Cue } from './music';
 import { clamp01, easeInOut, easeOut, lerp, rng, seg, type Ctx } from './pixel';
 
 export type AttackKind = 'drain' | 'typo' | 'replay';
@@ -61,6 +62,8 @@ export interface SceneInfo {
   alt: string;
   /** When the proof stamp lands, in seconds after the scene starts. */
   stampAt?: number;
+  /** Sound effects in step with the animation: [seconds after the scene starts, cue]. */
+  cues?: readonly (readonly [number, Cue])[];
 }
 
 export const SCENES: readonly SceneInfo[] = [
@@ -69,6 +72,7 @@ export const SCENES: readonly SceneInfo[] = [
     caption:
       'Kofi rides a hover-moto for Swiftlane, a delivery platform. Every drop-off pays him in a regulated digital dollar on Stellar. Each gold coin is pay he earned.',
     objective: 'DELIVER ORDERS',
+    cues: [[1.6, 'coin'], [2.7, 'coin'], [3.8, 'coin'], [4.9, 'coin']],
     alt: 'Pixel-art night street in the rain. Kofi rides a hover-moto past neon shops; a gold coin flies into his wallet after each delivery.',
   },
   {
@@ -76,6 +80,7 @@ export const SCENES: readonly SceneInfo[] = [
     caption:
       'A retry bug in the payroll script sends his last payout twice. The pink coin was never his: the platform has to take it back.',
     objective: 'CHECK PAYOUT',
+    cues: [[0.3, 'glitch'], [1.2, 'coin']],
     alt: 'A glitching notice says the payout arrived twice. Kofi’s wallet hologram shows four gold coins and one pink coin labelled “not his”.',
   },
   {
@@ -83,6 +88,7 @@ export const SCENES: readonly SceneInfo[] = [
     caption:
       'On an ordinary regulated token, clawback has no limit: whoever holds the issuer key can take any amount, any number of times. One typo, and the claw takes the pink coin plus one Kofi earned.',
     objective: 'WATCH THE CLAW',
+    cues: [[0.4, 'whoosh'], [1.8, 'grab']],
     alt: 'A robotic claw drops from the platform tower and lifts the pink coin together with one of Kofi’s gold coins. Kofi looks shocked.',
     stampAt: 2.6,
   },
@@ -98,6 +104,7 @@ export const SCENES: readonly SceneInfo[] = [
     caption:
       'Finance and Compliance each turn a key: two signatures out of two. The claw takes exactly the duplicate, and it is burned. Kofi keeps every coin he earned.',
     objective: 'RECOVER THE DUPLICATE',
+    cues: [[0.9, 'key'], [1.8, 'key'], [2, 'whoosh'], [3.3, 'grab'], [4.3, 'burn'], [5.1, 'win']],
     alt: 'Two officers turn their keys and the limiter turns green. The claw lifts only the pink coin, which dissolves into pixels.',
     stampAt: 4.6,
   },
@@ -106,6 +113,7 @@ export const SCENES: readonly SceneInfo[] = [
     caption:
       'The issuer’s master key goes into the shredder. Nobody, not even the platform’s bosses, can skip the contract and claw back directly.',
     objective: 'LOCK THE ISSUER',
+    cues: [[0.3, 'whoosh'], [2, 'shred']],
     alt: 'A golden master key floats out of the tower into a shredder and comes out as strips.',
     stampAt: 3,
   },
@@ -114,6 +122,7 @@ export const SCENES: readonly SceneInfo[] = [
     caption:
       'Kofi rides on with every coin he earned. ClawCap lets a clawback fix a mistake, never make a new one. Everything in this story is checkable on Stellar testnet.',
     objective: 'RIDE ON',
+    cues: [[1.2, 'win']],
     alt: 'Kofi rides off to the right. The title ClawCap glows above the street.',
   },
 ];

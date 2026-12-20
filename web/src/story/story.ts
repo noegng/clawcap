@@ -4,6 +4,7 @@ import { checkIssuerLocked, EXCEEDS_CASE_CAP_ERROR_CODE } from '../../../scripts
 import { describeRejection, DRAIN_STROOPS, OVER_CAP_STROOPS, REPLAY_STROOPS } from '../checks';
 import { deployment, explorer, horizonAccount, horizonTransaction, NetworkError, proof, simulateClawback } from '../stellar';
 import { H, W } from './art';
+import type { Cue } from './music';
 import { ATTACK_SCENE, drawScene, SCENES, type AttackAnim, type AttackKind, type Outcome } from './scenes';
 
 type Tone = 'good' | 'bad' | 'warn' | 'wait';
@@ -156,7 +157,7 @@ export interface Story {
   pause(): void;
 }
 
-export function mountStory(): Story {
+export function mountStory(onCue: (cue: Cue) => void = () => {}): Story {
   const canvas = el<HTMLCanvasElement>('comic-canvas');
   const comic = el('comic');
   const stampSlot = el('stamp-slot');
@@ -186,6 +187,7 @@ export function mountStory(): Story {
   let attackSeq = 0;
   let stampKey = '';
   let stampShown = false;
+  let lastT = 0;
   const live = new Map<number, Stamp>();
 
   const dotButtons = SCENES.map((info, i) => {
@@ -251,6 +253,9 @@ export function mountStory(): Story {
     const animate = !motion.matches;
     const t = animate ? (now - sceneStart) / 1000 : 1e3;
     drawScene(ctx, buf, { scene, t, time: animate ? now / 1000 : 0, animate, attack });
+    // Reduced motion jumps to the final frame, so the beats in between stay silent.
+    if (animate) for (const [at, cue] of SCENES[scene]!.cues ?? []) if (lastT < at && at <= t) onCue(cue);
+    lastT = t;
     const at = SCENES[scene]!.stampAt;
     if (!stampShown && at !== undefined && t >= at) {
       stampShown = true;
@@ -274,7 +279,9 @@ export function mountStory(): Story {
   function go(i: number): void {
     scene = Math.max(0, Math.min(SCENES.length - 1, i));
     sceneStart = performance.now();
+    lastT = 0;
     attack = null;
+    onCue('page');
     attackSeq += 1;
     stampShown = false;
     showStamp(null, '');
@@ -300,6 +307,7 @@ export function mountStory(): Story {
     const seq = (attackSeq += 1);
     const anim: AttackAnim = { kind, startedAt: performance.now() / 1000 };
     attack = anim;
+    onCue('whoosh');
     attackButtons.forEach((b) => (b.disabled = true));
     showStamp(
       { tone: 'wait', kicker: 'Live · Soroban RPC', title: 'Asking testnet…', detail: 'Simulating execute_clawback on the deployed contract', href: explorer.contract(deployment.clawcapContractId) },
@@ -315,6 +323,9 @@ export function mountStory(): Story {
     if (seq !== attackSeq) return; // The reader moved on.
     const { stamp, outcome } = attackStamp(kind, result);
     anim.outcome = { type: outcome, at: performance.now() / 1000 };
+    // The claw lands 0.9 s after the click (see yourTurn in scenes.ts); the sound waits for the impact.
+    const untilImpact = Math.max(0, 0.9 - (anim.outcome.at - anim.startedAt));
+    window.setTimeout(() => onCue(outcome === 'blocked' ? 'blocked' : 'nosignal'), untilImpact * 1000);
     showStamp(stamp, `attack-${seq}`);
     attackButtons.forEach((b) => (b.disabled = false));
     render();
