@@ -1,0 +1,234 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  Account,
+  BASE_FEE,
+  Contract,
+  Horizon,
+  nativeToScVal,
+  Networks,
+  rpc,
+  scValToNative,
+  TransactionBuilder,
+  type xdr,
+} from '@stellar/stellar-sdk';
+import {
+  assertNoSecretLeaks,
+  checkBalanceTransition,
+  checkIssuerLocked,
+  EXCEEDS_CASE_CAP_ERROR_CODE,
+  extractContractErrorCode,
+  getAssetBalanceStroops,
+  hasContractErrorCode,
+  type HorizonAccountLike,
+  type TestnetDeployment,
+  type TestnetProof,
+} from './lib/verify-core.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, '..');
+const DEPLOYMENTS_DIR = path.join(REPO_ROOT, 'deployments');
+
+const NETWORK_PASSPHRASE = process.env.STELLAR_NETWORK_PASSPHRASE ?? Networks.TESTNET;
+const OVER_CAP_STROOPS = 1_010_000_000n; // 101 BONUSD
+const REPLAY_STROOPS = 10_000_000n; // 1 BONUSD
+const EXPECTED_HOLDER_AFTER_STROOPS = 4_000_000_000n; // 400 BONUSD
+
+interface CheckOutcome {
+  name: string;
+  passed: boolean;
+  detail: string;
+}
+
+async function simulateReadOnly(
+  rpcServer: rpc.Server,
+  sourcePublicKey: string,
+  operation: xdr.Operation,
+): Promise<rpc.Api.SimulateTransactionResponse> {
+  const dummyAccount = new Account(sourcePublicKey, '0');
+  const tx = new TransactionBuilder(dummyAccount, {
+    fee: BASE_FEE,
+    networkPassphrase: NETWORK_PASSPHRASE,
+  })
+    .addOperation(operation)
+    .setTimeout(30)
+    .build();
+  return rpcServer.simulateTransaction(tx);
+}
+
+async function runCheck(
+  name: string,
+  fn: () => Promise<string>,
+): Promise<CheckOutcome> {
+  try {
+    const detail = await fn();
+    return { name, passed: true, detail };
+  } catch (err) {
+    return {
+      name,
+      passed: false,
+      detail: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+async function main(): Promise<void> {
+  const deploymentPath = path.join(DEPLOYMENTS_DIR, 'testnet.json');
+  const proofPath = path.join(DEPLOYMENTS_DIR, 'testnet-proof.json');
+
+  const deployment = JSON.parse(await fs.readFile(deploymentPath, 'utf8')) as TestnetDeployment;
+  const proof = JSON.parse(await fs.readFile(proofPath, 'utf8')) as TestnetProof;
+
+  const horizon = new Horizon.Server(deployment.horizonUrl);
+  const rpcServer = new rpc.Server(deployment.rpcUrl);
+  const sac = new Contract(deployment.sacContractId);
+  const clawcap = new Contract(deployment.clawcapContractId);
+  const caseIdBytes = Buffer.from(proof.caseIdHex, 'hex');
+
+  const checks: CheckOutcome[] = [];
+
+  // 1. Artifact hygiene: zero secret keys in JSON artifacts
+  checks.push(
+    await runCheck('Artifacts contain no Stellar secret keys', async () => {
+      assertNoSecretLeaks(deployment, 'deployments/testnet.json');
+      assertNoSecretLeaks(proof, 'deployments/testnet-proof.json');
+      return 'No S... secret keys detected in testnet.json or testnet-proof.json';
+    }),
+  );
+
+  // 2. Classic issuer account permanently locked on Horizon
+  checks.push(
+    await runCheck('Classic issuer account locked on Horizon', async () => {
+      const issuerAccount = (await horizon.loadAccount(
+        deployment.issuerPublicKey,
+      )) as unknown as HorizonAccountLike;
+      const lock = checkIssuerLocked(issuerAccount);
+      if (!lock.locked) {
+        throw new Error(lock.reason ?? 'Issuer account is not locked');
+      }
+      return `issuer=${deployment.issuerPublicKey} master_weight=0 active_signers=0`;
+    }),
+  );
+
+  // 3. SAC admin() equals clawcapContractId
+  checks.push(
+    await runCheck('SAC admin() equals clawcapContractId', async () => {
+      const sim = await simulateReadOnly(rpcServer, deployment.holderPublicKey, sac.call('admin'));
+      if (!rpc.Api.isSimulationSuccess(sim) || !sim.result) {
+        throw new Error(`sac.admin() simulation failed: ${'error' in sim ? sim.error : 'unknown'}`);
+      }
+      const liveAdmin = String(scValToNative(sim.result.retval));
+      if (liveAdmin !== deployment.clawcapContractId) {
+        throw new Error(
+          `Expected SAC admin ${deployment.clawcapContractId}, got ${liveAdmin}`,
+        );
+      }
+      return `sac.admin() === ${liveAdmin}`;
+    }),
+  );
+
+  // 4. accept100TxHash confirmed on testnet + live holder balance = 400 BONUSD
+  checks.push(
+    await runCheck('100 BONUSD clawback tx confirmed & holder balance = 400 BONUSD', async () => {
+      const txRecord = await horizon.transactions().transaction(proof.accept100TxHash).call();
+      if (!txRecord.successful) {
+        throw new Error(`Transaction ${proof.accept100TxHash} was not successful`);
+      }
+      const holderAccount = (await horizon.loadAccount(
+        deployment.holderPublicKey,
+      )) as unknown as HorizonAccountLike;
+      const liveBalance = getAssetBalanceStroops(
+        holderAccount,
+        deployment.assetCode,
+        deployment.issuerPublicKey,
+      );
+      if (liveBalance === null) {
+        throw new Error(`Holder has no ${deployment.assetCode} trustline`);
+      }
+      if (liveBalance !== EXPECTED_HOLDER_AFTER_STROOPS) {
+        throw new Error(
+          `Expected live holder balance ${EXPECTED_HOLDER_AFTER_STROOPS} stroops (400 ${deployment.assetCode}), got ${liveBalance}`,
+        );
+      }
+      const transition = checkBalanceTransition(
+        proof.holderBalanceBefore,
+        liveBalance,
+        proof.caseCap,
+      );
+      if (!transition.valid) {
+        throw new Error(transition.reason ?? 'Invalid balance transition');
+      }
+      return `tx=${proof.accept100TxHash} ledger=${txRecord.ledger_attr} balance=400 ${deployment.assetCode} (500 -> 400)`;
+    }),
+  );
+
+  // 5. Read-only simulation: execute_clawback(caseId, 101 BONUSD) -> Error(Contract, #11)
+  checks.push(
+    await runCheck('Simulation execute_clawback(101 BONUSD) fails with Error(Contract, #11)', async () => {
+      const sim = await simulateReadOnly(
+        rpcServer,
+        deployment.executorAPublicKey,
+        clawcap.call(
+          'execute_clawback',
+          nativeToScVal(caseIdBytes, { type: 'bytes' }),
+          nativeToScVal(OVER_CAP_STROOPS, { type: 'i128' }),
+        ),
+      );
+      if (!hasContractErrorCode(sim, EXCEEDS_CASE_CAP_ERROR_CODE)) {
+        const found = extractContractErrorCode(sim);
+        throw new Error(
+          `Expected Error(Contract, #11), got code=${String(found)} raw=${'error' in sim ? sim.error : 'success'}`,
+        );
+      }
+      return 'Rejected with Error(Contract, #11) [ExceedsCaseCap]';
+    }),
+  );
+
+  // 6. Read-only simulation: execute_clawback(caseId, 1 BONUSD) replay -> Error(Contract, #11)
+  checks.push(
+    await runCheck('Simulation execute_clawback(+1 BONUSD replay) fails with Error(Contract, #11)', async () => {
+      const sim = await simulateReadOnly(
+        rpcServer,
+        deployment.executorAPublicKey,
+        clawcap.call(
+          'execute_clawback',
+          nativeToScVal(caseIdBytes, { type: 'bytes' }),
+          nativeToScVal(REPLAY_STROOPS, { type: 'i128' }),
+        ),
+      );
+      if (!hasContractErrorCode(sim, EXCEEDS_CASE_CAP_ERROR_CODE)) {
+        const found = extractContractErrorCode(sim);
+        throw new Error(
+          `Expected Error(Contract, #11), got code=${String(found)} raw=${'error' in sim ? sim.error : 'success'}`,
+        );
+      }
+      return 'Rejected with Error(Contract, #11) [ExceedsCaseCap]';
+    }),
+  );
+
+  console.log('\n=== ClawCap Testnet Independent Verification ===\n');
+  let failedCount = 0;
+  for (const check of checks) {
+    const tag = check.passed ? '[PASS]' : '[FAIL]';
+    console.log(`${tag} ${check.name}`);
+    console.log(`       ${check.detail}`);
+    if (!check.passed) {
+      failedCount += 1;
+    }
+  }
+
+  console.log(
+    `\nSummary: ${checks.length - failedCount}/${checks.length} checks passed.\n`,
+  );
+
+  if (failedCount > 0) {
+    process.exit(1);
+  }
+}
+
+main().catch((err) => {
+  console.error('[FAIL] Verification aborted:', err instanceof Error ? err.message : err);
+  process.exit(1);
+});

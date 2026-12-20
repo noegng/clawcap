@@ -1,0 +1,16 @@
+{
+  "caseIdHex": "21b43d5addebf372d60ceff7b0c797b3939c88d41ea96d2d6e217adbf7a74ab7",
+  "caseCap": "1000000000",
+  "holderBalanceBefore": "5000000000",
+  "holderBalanceAfter": "4000000000",
+  "issuerMasterWeight": 0,
+  "issuerSignersCount": 0,
+  "sacAdminContractId": "CBHYV4BY6OXZ4O6HT4NKPEZWGO6TVOM5O4UBEOA3S5IT7AJPFC6ZO2JB",
+  "openCaseTxHash": "3219b3f0447b6c4eed5f574d1af588a64849155f2d9afa3863c644e8375a7bbe",
+  "reject101Error": "Error(Contract, #11)",
+  "accept100TxHash": "fb567d9d1b323ffad48f1abb856b8ece046efc8bece8fe203a4a0fea47bcd637",
+  "accept100Ledger": 6350292,
+  "rejectReplay1Error": "Error(Contract, #11)",
+  "rejectClassicBypassError": "tx_bad_auth",
+  "rejectExecutorOpenCaseError": "Soroban transaction bf75b86dcc2fe6f3ac05fe1808ad4caa8e75c24ce0a66a9995bc1987d05c3b9d failed on-chain"
+}
