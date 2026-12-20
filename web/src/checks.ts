@@ -1,4 +1,4 @@
-// The six checks of `pnpm verify` (scripts/verify-demo.ts), run from the browser.
+// The seven checks of `pnpm verify` (scripts/verify-demo.ts), run from the browser.
 import {
   checkBalanceTransition,
   checkIssuerLocked,
