@@ -5,11 +5,62 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="A payroll bug paid Kofi 100 BONUSD twice. ClawCap lets two officers recover exactly that 100 on Stellar testnet, and nothing more. Try to take more, live."
+      content="A payroll bug paid Kofi twice. A 60-second pixel-art story shows how ClawCap caps clawback on Stellar testnet, with live proof at every step."
     />
     <title>ClawCap — the payout that was paid twice</title>
   </head>
-  <body>
+  <body data-view="story">
+    <div id="story-view" class="story">
+      <h1 class="visually-hidden">ClawCap — Kofi’s payout, paid twice</h1>
+      <div class="comic" id="comic">
+        <header class="story-bar">
+          <p class="story-brand">ClawCap <span>· a 60-second story, live on Stellar testnet</span></p>
+          <a class="story-skip" href="#proof">Skip to proof →</a>
+        </header>
+        <div class="stage">
+          <canvas id="comic-canvas" width="480" height="270" role="img" aria-label=""></canvas>
+          <div class="stamp-slot" id="stamp-slot" aria-live="polite"></div>
+        </div>
+        <section class="caption" aria-live="polite" aria-labelledby="caption-title">
+          <p class="caption-step" id="caption-step">1 / 7</p>
+          <h2 id="caption-title">Night shift</h2>
+          <p id="caption-text"></p>
+          <div class="attacks" id="attacks" hidden>
+            <button type="button" data-story-attack="drain">
+              <strong>Grab everything</strong><span>Every coin in the wallet</span>
+            </button>
+            <button type="button" data-story-attack="typo">
+              <strong>Take a little extra</strong><span>The duplicate plus one earned coin</span>
+            </button>
+            <button type="button" data-story-attack="replay">
+              <strong>Run the script again</strong><span>The case was already used once on testnet</span>
+            </button>
+          </div>
+          <div class="ending" id="ending" hidden>
+            <div class="ending-actions">
+              <button type="button" id="replay">Replay</button>
+              <a class="story-button primary" href="#proof">See the proof</a>
+              <a class="story-button" href="https://github.com/noegng/clawcap" target="_blank" rel="noopener">GitHub</a>
+            </div>
+            <p class="caption-note">
+              Swiftlane, Finance and Compliance are illustrative names. On-chain they are the issuer and the
+              contract’s two executor addresses; a third role, Support, opens the case.
+            </p>
+          </div>
+        </section>
+        <nav class="story-nav" aria-label="Story">
+          <button type="button" id="prev">← Back</button>
+          <ol class="dots" id="dots"></ol>
+          <button type="button" id="next">Next →</button>
+        </nav>
+        <p class="story-hint">Click the picture, or use Space, Enter and the arrow keys.</p>
+      </div>
+    </div>
+
+    <div id="proof-view" class="proof-view" hidden>
+      <nav class="proof-bar" aria-label="Views">
+        <a id="back-to-story" href="#scene-1">← Back to the story</a>
+      </nav>
     <header class="masthead">
       <h1>
         <span class="brand">ClawCap</span> — Kofi earned <span class="num">400&nbsp;BONUSD</span>. A payroll
@@ -171,6 +222,8 @@
         <code>pnpm verify</code> · <a href="https://github.com/noegng/clawcap" target="_blank" rel="noopener">Source</a>
       </p>
     </footer>
+
+    </div>
 
     <script type="module" src="/src/main.ts"></script>
   </body>
