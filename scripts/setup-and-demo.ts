@@ -18,7 +18,7 @@ import {
   rpc,
   scValToNative,
   TransactionBuilder,
-  type xdr,
+  xdr,
 } from '@stellar/stellar-sdk';
 import {
   assertNoSecretLeaks,
@@ -102,6 +102,31 @@ async function pollSorobanTx(
     await sleep(1500);
   }
   throw new Error(`Timed out waiting for Soroban transaction ${hash}`);
+}
+
+
+// Failed simulations contain no footprint. Estimate on a valid sibling call,
+// then assemble and sign the actual rejected operation on testnet only.
+async function recordFailure(server: rpc.Server, signer: Keypair, op: xdr.Operation,
+  budget: rpc.Api.SimulateTransactionSuccessResponse): Promise<string> {
+  if (NETWORK_PASSPHRASE !== Networks.TESTNET) throw new Error('Testnet only');
+  const account = await server.getAccount(signer.publicKey());
+  const raw = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+    .addOperation(op).setTimeout(60).build();
+  const tx = rpc.assembleTransaction(raw, budget).build();
+  tx.sign(signer);
+  const sent = await server.sendTransaction(tx);
+  if (sent.status !== 'PENDING') throw new Error('Not admitted: ' + sent.status);
+  for (let i = 0; i < 40; i++) {
+    await sleep(1200);
+    const result = await server.getTransaction(sent.hash);
+    if (result.status === 'FAILED') {
+      console.log('Recorded failure', sent.hash, result.ledger);
+      return sent.hash;
+    }
+    if (result.status === 'SUCCESS') throw new Error('Unexpected success: ' + sent.hash);
+  }
+  throw new Error('Unconfirmed: ' + sent.hash);
 }
 
 async function submitSorobanOperation(
@@ -379,6 +404,33 @@ async function main(): Promise<void> {
     throw new Error(`Expected Error(Contract, #11) for 101 BONUSD, got: ${JSON.stringify(sim101)}`);
   }
 
+  const attempt = (amount: bigint) => clawcap.call('execute_clawback',
+    nativeToScVal(caseIdBytes, { type: 'bytes' }), nativeToScVal(amount, { type: 'i128' }));
+  async function prepareAttempt(amount: bigint) {
+    const budget = await simulateSorobanOperation(rpcServer, executorA.publicKey(), attempt(MAX_CASE_CAP_STROOPS));
+    if (!rpc.Api.isSimulationSuccess(budget) || !budget.result) throw new Error('Missing execution budget');
+    const op = attempt(amount);
+    if (op.body.type !== 'invokeHostFunction') throw new Error('Expected host function');
+    const fn = op.body.invokeHostFunctionOp.hostFunction;
+    if (fn.type !== 'hostFunctionTypeInvokeContract') throw new Error('Expected invocation');
+    const expiry = budget.latestLedger + 100;
+    const auth = await Promise.all(budget.result.auth.map(async (entry) => {
+      const updated = new xdr.SorobanAuthorizationEntry({
+        credentials: entry.credentials,
+        rootInvocation: new xdr.SorobanAuthorizedInvocation({
+          function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(fn.invokeContract),
+          subInvocations: [],
+        }),
+      });
+      return entry.credentials.type === 'sorobanCredentialsSourceAccount' ? updated :
+        authorizeEntry(updated, executorB, expiry, NETWORK_PASSPHRASE);
+    }));
+    return () => recordFailure(rpcServer, executorA, op, { ...budget, result: { ...budget.result!, auth } });
+  }
+  const typo = await (await prepareAttempt(OVER_CAP_STROOPS))();
+  const drain = await (await prepareAttempt(INITIAL_MINT_STROOPS))();
+  const recordReplay = await prepareAttempt(REPLAY_STROOPS);
+
   console.log('[proof] 6c. execute_clawback(100 BONUSD) signed by executorA + executorB -> expect SUCCESS...');
   const accept100Res = await submitSorobanOperation(
     rpcServer,
@@ -428,6 +480,7 @@ async function main(): Promise<void> {
   }
 
   console.log('[proof] 6e. Classic Operation.clawback from locked issuer -> expect tx_bad_auth...');
+  const replay = await recordReplay();
   let rejectClassicBypassError = '';
   try {
     await submitClassicTx(horizon, issuer, [
@@ -531,6 +584,7 @@ async function main(): Promise<void> {
   };
 
   const proof: TestnetProof = {
+    failedTransactions: { typo, drain, replay },
     caseIdHex,
     caseCap: MAX_CASE_CAP_STROOPS.toString(),
     holderBalanceBefore: holderBalanceBefore.toString(),

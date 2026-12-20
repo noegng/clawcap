@@ -17,6 +17,7 @@ export interface TestnetDeployment {
 }
 
 export interface TestnetProof {
+  failedTransactions: Record<'typo' | 'drain' | 'replay', string>;
   caseIdHex: string;
   caseCap: string;
   holderBalanceBefore: string;

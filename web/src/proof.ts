@@ -85,6 +85,9 @@ const linkItems: [string, string, string][] = [
   ['Classic issuer account', explorer.account(deployment.issuerPublicKey), deployment.issuerPublicKey],
   ['Kofi (holder, case target)', explorer.account(deployment.holderPublicKey), deployment.holderPublicKey],
   ['open_case tx (#42)', explorer.tx(proof.openCaseTxHash), proof.openCaseTxHash],
+  ['101 · failed tx', explorer.tx(proof.failedTransactions.typo), proof.failedTransactions.typo],
+  ['500 · failed tx', explorer.tx(proof.failedTransactions.drain), proof.failedTransactions.drain],
+  ['+1 · failed tx', explorer.tx(proof.failedTransactions.replay), proof.failedTransactions.replay],
 ];
 el('links').replaceChildren(
   ...linkItems.map(([label, href, id]) => {

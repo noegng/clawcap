@@ -26,7 +26,7 @@ const ATTACK_STROOPS: Record<AttackKind, bigint> = {
 
 /** What `pnpm verify` recorded at setup, shown when the RPC cannot answer. Never a fake success. */
 const RECORDED_FALLBACK: Record<AttackKind, string> = {
-  drain: `No recording for this exact attempt. At setup, the over-cap and replay attempts failed with ${proof.reject101Error}.`,
+  drain: `At setup, the full withdrawal failed with ${proof.reject101Error}.`,
   typo: `Recorded at setup: the same over-cap attempt failed with ${proof.reject101Error}.`,
   replay: `Recorded at setup: the replay failed with ${proof.rejectReplay1Error}.`,
 };
@@ -140,11 +140,11 @@ function attackStamp(kind: AttackKind, result: Awaited<ReturnType<typeof simulat
     outcome: 'blocked',
     stamp: {
       tone: expected ? 'good' : 'warn',
-      kicker: 'Live · Soroban RPC',
+      kicker: 'Live simulation',
       title: expected ? 'Blocked' : 'Refused',
       detail: describeRejection(result),
       meta: expected ? meta : `${meta} · expected #11`,
-      href,
+      href: explorer.tx(proof.failedTransactions[kind]),
     },
   };
 }
@@ -222,7 +222,7 @@ export function mountStory(onCue: (cue: Cue) => void = () => {}): Story {
       ['stamp-kicker', stamp.kicker],
       ['stamp-title', stamp.title],
       ['visually-hidden', technical],
-      ['stamp-cta', external ? 'Check on testnet ↗' : 'Open the proof →'],
+      ['stamp-cta', Object.values(proof.failedTransactions).some(hash => stamp.href === explorer.tx(hash)) ? 'Recorded refusal ↗' : external ? 'Check on testnet ↗' : 'Open the proof →'],
     ];
     a.append(
       ...parts.map(([cls, value]) => {

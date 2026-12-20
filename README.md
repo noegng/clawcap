@@ -4,13 +4,15 @@
 
 **[Live app → noegng.github.io/clawcap](https://noegng.github.io/clawcap/)** · no wallet, no keys, runs against the real contract on Stellar testnet · Built for **Stellar Hacks · Full Orbit** (Dec 2026, Protocol 30).
 
+**Try [Grab everything](https://noegng.github.io/clawcap/#scene-4).** Expect **Blocked**. Compare the [failed 500 attempt](https://stellar.expert/explorer/testnet/tx/6a58360eed037c380e8b816aed78789ab493b17131a49fc204646aaed5b47e78) with the [successful 100 recovery](https://stellar.expert/explorer/testnet/tx/bdefb89352c3143686828b4247bd47129983d35f5316921d8c96ed7f3b1ad4cf). Kofi is a fictional courier. The testnet transfers are real.
+
 ## For judges, 60 seconds
 
 [![The "Your turn" scene: the claw tries to take more and the live contract blocks it](docs/comic-your-turn.png)](https://noegng.github.io/clawcap/)
 
 1. **Open the [live app](https://noegng.github.io/clawcap/).** It opens on a 7-scene pixel-art story about Kofi, a delivery courier paid twice by mistake. Click the picture, or press Space, Enter or the arrow keys.
 2. **Scene 4, "Your turn": pick an attack.** *Grab everything* (500), *Take a little extra* (101) or *Run the script again* (+1). Each click is a live Soroban `simulateTransaction` of `execute_clawback` against the deployed contract; nothing is signed. The claw hits the shield and the stamp shows the testnet answer, **`Error(Contract, #11) ExceedsCaseCap`** (hover the stamp for the ledger and latency). If the RPC is down, the stamp says so and shows the result recorded at setup; it never fakes a success.
-3. **Every other stamp links to real data:** scene 3 to the 101 clawback that *succeeded* on a plain issuer (`UNCAPUSD`, [`549f90…ca4b`](https://stellar.expert/explorer/testnet/tx/549f9093d4cc7a4732e24cd18af8fce7e485602bdca30e2b11d6dff49a39ca4b)), scene 5 to the one 100 recovery signed 2-of-2 ([`a42c74…e0fb`](https://stellar.expert/explorer/testnet/tx/a42c74f64a5b341327ac74ce37f2f3e8b9f83de0ee04ead98888dd07ee0ee0fb)), scene 6 to a live Horizon read of the locked issuer (`master_weight = 0`). Both transactions are re-checked live on Horizon when the scene opens.
+3. **Every other stamp links to real data:** scene 3 to the 101 clawback that *succeeded* on a plain issuer (`UNCAPUSD`, [`9d0f2e…b930`](https://stellar.expert/explorer/testnet/tx/9d0f2efad068c1a2e08e692c1ad902dfc9cf440d3a602bdcdc3376614ba4b930)), scene 5 to the one 100 recovery signed 2-of-2 ([`bdefb8…d4cf`](https://stellar.expert/explorer/testnet/tx/bdefb89352c3143686828b4247bd47129983d35f5316921d8c96ed7f3b1ad4cf)), scene 6 to a live Horizon read of the locked issuer (`master_weight = 0`). Both transactions are re-checked live on Horizon when the scene opens.
 4. **For engineers: click `Skip to proof →`** (always visible) or `See the proof` at the end. The proof view runs the same 7 checks as `pnpm verify` in the browser, with the live attack journal and explorer links.
 
 Prefer a terminal? `git clone https://github.com/noegng/clawcap.git && cd clawcap && pnpm install && pnpm verify` runs the same 7 checks with no account and no secret.
@@ -42,8 +44,8 @@ Same holder, same 500 balance, same intent: recover a 100 duplicate.
 
 | Attempt on Kofi's 500 | Plain issuer, no cap (`UNCAPUSD`) | **ClawCap (`BONUSD`)** |
 |---|---|---|
-| Recover the **100** duplicate | Executes | **Executes once**, Finance + Compliance cosign (`500 → 400`) · [tx `a42c74…e0fb`](https://stellar.expert/explorer/testnet/tx/a42c74f64a5b341327ac74ce37f2f3e8b9f83de0ee04ead98888dd07ee0ee0fb) |
-| **101** (1% typo) | **Executes** (`500 → 399`) · [tx `549f90…ca4b`](https://stellar.expert/explorer/testnet/tx/549f9093d4cc7a4732e24cd18af8fce7e485602bdca30e2b11d6dff49a39ca4b) | **Blocked** · `Error(Contract, #11) ExceedsCaseCap` |
+| Recover the **100** duplicate | Executes | **Executes once**, Finance + Compliance cosign (`500 → 400`) · [tx `bdefb8…d4cf`](https://stellar.expert/explorer/testnet/tx/bdefb89352c3143686828b4247bd47129983d35f5316921d8c96ed7f3b1ad4cf) |
+| **101** (1% typo) | **Executes** (`500 → 399`) · [tx `9d0f2e…b930`](https://stellar.expert/explorer/testnet/tx/9d0f2efad068c1a2e08e692c1ad902dfc9cf440d3a602bdcdc3376614ba4b930) | **Blocked** · `Error(Contract, #11) ExceedsCaseCap` |
 | Re-run the script (**+1** replay) | Executes again | **Blocked** · `#11` |
 | Take all **500** | Executes | **Blocked** · `#11` |
 | Skip the contract: Classic `ClawbackOp` | Executes | **Blocked** · `tx_bad_auth` (`master_weight = 0`) |
@@ -73,13 +75,13 @@ pnpm install && pnpm verify
 6. Simulating a `+1` replay fails with `Error(Contract, #11)`.
 7. Baseline: on `UNCAPUSD`, a plain issuer clawed back 101 (`500 → 399`).
 
-The case expires at ledger `6950571` (about 35 days after setup). If testnet resets or the case expires, `pnpm demo:setup` deploys a fresh instance through Friendbot in about 90 s.
+The case expires at ledger `6956810` (about 35 days after setup). If testnet resets or the case expires, `pnpm demo:setup` deploys a fresh instance through Friendbot in about 90 s.
 
 ### Tests and local app
 
 ```bash
 cargo test                              # 23 Soroban tests: the 5 invariants, positive and negative
-pnpm test                               # 14 TypeScript tests for the verification core
+pnpm test                               # 15 TypeScript tests for the verification core
 pnpm --dir web install && pnpm web:dev  # the live app, locally
 ```
 
@@ -87,19 +89,24 @@ Node.js ≥ 22 and pnpm are enough for `pnpm verify`. Rust (`wasm32v1-none`) and
 
 ## Testnet evidence (Protocol 30)
 
+**Recorded refusal** opens a signed setup transaction. Scene 4 runs a fresh read-only simulation against the already used case. Your click creates no transaction. The first two recorded attempts happened before the recovery. The replay happened after it.
+
+Horizon reports `successful: false` for all three failures. RPC `getTransaction` diagnostic topics showed `sceContract` code 11 (ExceedsCaseCap) on 2026-12-20 UTC. Explorers may show only the failure status. RPC diagnostics have limited retention.
+
 | Artifact | Value |
 |---|---|
-| BONUSD issuer (locked) | [`GBLOOC…3SYT`](https://stellar.expert/explorer/testnet/account/GBLOOCGAG64MPKAPC5KP4L7TYKKN7LUNZ22R46G3OJS3ZIRQ5UW73SYT) · `master_weight = 0`, 0 active signers |
-| BONUSD SAC | [`CCFCQX…QLNR`](https://stellar.expert/explorer/testnet/contract/CCFCQXWBCKPEYCQUGRZPOSW2IH6ZPOIGA6N4VJQWUDW5GC6BIHLTQLNR) · `admin = ClawCap` |
-| ClawCap contract | [`CDFALD…5VHY`](https://stellar.expert/explorer/testnet/contract/CDFALDCDHNUV5YRZP3U75REJO6LNIL2GA6OWBGYVC2V6QKBWMT6U5VHY) |
-| Kofi (holder) | [`GBPUHG…XTVI`](https://stellar.expert/explorer/testnet/account/GBPUHGSLCYSJZULXDBK5NLX6MQIMXGTVO4YSP3RCHJQWKDOHSADRXTVI) |
-| Case `#42` opened (cap 100, expiry `6950571`) | [`d12638…84b2`](https://stellar.expert/explorer/testnet/tx/d12638895011ed6bef345d143180ba4d1f7185ddc892903ae3b86392a20d84b2) |
-| 101 BONUSD | Blocked · `#11`, balance stays 500 |
-| 100 BONUSD, 2/2 | [`a42c74…e0fb`](https://stellar.expert/explorer/testnet/tx/a42c74f64a5b341327ac74ce37f2f3e8b9f83de0ee04ead98888dd07ee0ee0fb) · ledger `6350573`, `500 → 400` |
-| +1 replay | Blocked · `#11`, balance stays 400 |
-| Classic `ClawbackOp` | Blocked · `tx_bad_auth` |
-| Executor tries `open_case` | Failed on-chain · [`3414b1…2e02`](https://stellar.expert/explorer/testnet/tx/3414b1acd2048ecb5e3ea79a2ae30f2ede0ce6630153aac05328c6d87a3c2e02) |
-| Baseline: 101 UNCAPUSD, no ClawCap | **Succeeded** · [`549f90…ca4b`](https://stellar.expert/explorer/testnet/tx/549f9093d4cc7a4732e24cd18af8fce7e485602bdca30e2b11d6dff49a39ca4b) · ledger `6350579`, `500 → 399` |
+| BONUSD issuer (locked) | [`GA5X5N…X6GY`](https://stellar.expert/explorer/testnet/account/GA5X5NT5BKE2D2BL66Z4E7IXDL2VIWGVOARCPSXS46T7HTXJLOMXX6GY) · `master_weight = 0`, 0 active signers |
+| BONUSD SAC | [`CDMT5O…WFVH`](https://stellar.expert/explorer/testnet/contract/CDMT5OXPYS4LJ7TSUMIRPPNTCPL734WADE427IR6MHQ5NWAZ3UF5WFVH) · `admin = ClawCap` |
+| ClawCap contract | [`CA5M4Q…HJCH`](https://stellar.expert/explorer/testnet/contract/CA5M4QKCG4PETEIHOQKBITO7DPGCEHAUQZ3FVIXRYTZ3EMW3D657HJCH) |
+| Kofi (holder) | [`GDLE3T…7CR2`](https://stellar.expert/explorer/testnet/account/GDLE3TTGSTIWSDKFHD4BWOIS6IQPYNEQAJV5YVWNWB7JKIOPI2GY7CR2) |
+| Case `#42` opened (cap 100, expiry `6956810`) | [`dc0d5f…7dc3`](https://stellar.expert/explorer/testnet/tx/dc0d5f33cdbd4ebcb39e36ec714ae00fe7780f5c4f878626ed6d51c0cace7dc3) |
+| 101 BONUSD · ledger 6356812 | Failed #11 · [Explorer](https://stellar.expert/explorer/testnet/tx/d104ea219e827d95c43c0add4b72f36ebc2161ff036acdc5f3963ec39ef9384e) · [Horizon](https://horizon-testnet.stellar.org/transactions/d104ea219e827d95c43c0add4b72f36ebc2161ff036acdc5f3963ec39ef9384e) |
+| 500 BONUSD · ledger 6356813 | Failed #11 · [Explorer](https://stellar.expert/explorer/testnet/tx/6a58360eed037c380e8b816aed78789ab493b17131a49fc204646aaed5b47e78) · [Horizon](https://horizon-testnet.stellar.org/transactions/6a58360eed037c380e8b816aed78789ab493b17131a49fc204646aaed5b47e78) |
+| 100 BONUSD, 2/2 | [`bdefb8…d4cf`](https://stellar.expert/explorer/testnet/tx/bdefb89352c3143686828b4247bd47129983d35f5316921d8c96ed7f3b1ad4cf) · ledger `6356814`, `500 → 400` |
+| +1 replay · ledger 6356815 | Failed #11 · [Explorer](https://stellar.expert/explorer/testnet/tx/de3376844ef334f41539471522724a76a07ce42db5f12ca51494912323e2fc67) · [Horizon](https://horizon-testnet.stellar.org/transactions/de3376844ef334f41539471522724a76a07ce42db5f12ca51494912323e2fc67) |
+| Classic `ClawbackOp` | Rejected before ledger inclusion · `tx_bad_auth` · no explorer record |
+| Executor tries `open_case` | Failed on-chain · [`a35a2c…8f13`](https://stellar.expert/explorer/testnet/tx/a35a2c0810bdcbfbede07a634d73112466c7dddd85c83de58fe654d79d188f13) |
+| Baseline: 101 UNCAPUSD, no ClawCap | **Succeeded** · [`9d0f2e…b930`](https://stellar.expert/explorer/testnet/tx/9d0f2efad068c1a2e08e692c1ad902dfc9cf440d3a602bdcdc3376614ba4b930) · ledger `6350579`, `500 → 399` |
 
 ## How it works
 
