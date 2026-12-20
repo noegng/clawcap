@@ -2,7 +2,7 @@
 
 > **Even when two authorized officers agree, they cannot claw back 101 units on a dispute capped at 100.**
 
-Built for **Stellar Hacks · Full Orbit** (Dec 2026, Protocol 30).
+**[Live Testnet Verifier (no wallet required)](https://noegng.github.io/clawcap/)** · Built for **Stellar Hacks · Full Orbit** (Dec 2026, Protocol 30).
 
 ---
 
@@ -33,8 +33,8 @@ flowchart LR
 ## Verify Live on Stellar Testnet in 1 Command (Zero Keys Needed)
 
 ```bash
-git clone <repo-url>
-cd <repo-dir>
+git clone https://github.com/noegng/clawcap.git
+cd clawcap
 pnpm install
 pnpm verify
 ```
