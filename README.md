@@ -6,9 +6,12 @@
 
 ## For judges, 60 seconds
 
-1. **Open the [live app](https://noegng.github.io/clawcap/).** The right panel runs the same 7 checks as `pnpm verify` on load. Wait for **`7/7 checks passed`** (a few seconds).
-2. **Click `Try taking 101 (1% typo)`.** The live contract answers **`BLOCKED (expected) · Error(Contract, #11) ExceedsCaseCap`**. On the same row, a link shows the same 101 *succeeding* on a plain issuer (`500 → 399`).
-3. **Click `Try taking all 500 (drain Kofi)`, then `Re-run payout script (+1 replay)`.** Both are blocked with `#11`. Every click is a Soroban `simulateTransaction` against the deployed contract; nothing is signed.
+[![The "Your turn" scene: the claw tries to take more and the live contract blocks it](docs/comic-your-turn.png)](https://noegng.github.io/clawcap/)
+
+1. **Open the [live app](https://noegng.github.io/clawcap/).** It opens on a 7-scene pixel-art story about Kofi, a delivery courier paid twice by mistake. Click the picture, or press Space, Enter or the arrow keys.
+2. **Scene 4, "Your turn": pick an attack.** *Grab everything* (500), *Take a little extra* (101) or *Run the script again* (+1). Each click is a live Soroban `simulateTransaction` of `execute_clawback` against the deployed contract; nothing is signed. The claw hits the shield and the stamp shows the testnet answer, **`Error(Contract, #11) ExceedsCaseCap`** (hover the stamp for the ledger and latency). If the RPC is down, the stamp says so and shows the result recorded at setup; it never fakes a success.
+3. **Every other stamp links to real data:** scene 3 to the 101 clawback that *succeeded* on a plain issuer (`UNCAPUSD`, [`549f90…ca4b`](https://stellar.expert/explorer/testnet/tx/549f9093d4cc7a4732e24cd18af8fce7e485602bdca30e2b11d6dff49a39ca4b)), scene 5 to the one 100 recovery signed 2-of-2 ([`a42c74…e0fb`](https://stellar.expert/explorer/testnet/tx/a42c74f64a5b341327ac74ce37f2f3e8b9f83de0ee04ead98888dd07ee0ee0fb)), scene 6 to a live Horizon read of the locked issuer (`master_weight = 0`). Both transactions are re-checked live on Horizon when the scene opens.
+4. **For engineers: click `Skip to proof →`** (always visible) or `See the proof` at the end. The proof view runs the same 7 checks as `pnpm verify` in the browser, with the live attack journal and explorer links.
 
 Prefer a terminal? `git clone https://github.com/noegng/clawcap.git && cd clawcap && pnpm install && pnpm verify` runs the same 7 checks with no account and no secret.
 
@@ -31,7 +34,7 @@ The trouble is that clawback is all-or-nothing. Whoever holds the issuer's keys 
 - The contract allows `used + amount <= cap`, once. 101 fails. A replay of +1 fails. 500 fails.
 - The Classic issuer key is locked (`master_weight = 0`), so nobody can go around the contract.
 
-*(Support, Finance and Compliance are illustrative names for the `opener`, `executor_a` and `executor_b` addresses.)*
+*(Support, Finance and Compliance are illustrative names for the `opener`, `executor_a` and `executor_b` addresses. Swiftlane, the delivery platform in the web story, stands for the issuer.)*
 
 ## Before and after
 
