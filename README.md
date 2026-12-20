@@ -45,10 +45,10 @@ pnpm verify
 To run the full test suites locally or deploy a fresh testnet instance via Friendbot:
 
 ```bash
-cargo test          # 23 Soroban contract invariant tests (unit + real test SAC)
-pnpm test           # 13 TypeScript verification core tests
-pnpm web:dev        # Open the static live browser verifier (Horizon + Soroban RPC, no wallet)
-pnpm demo:setup     # Deploy a brand-new BONUSD + ClawCap on Testnet and run all 6 proofs
+cargo test                            # 23 Soroban contract invariant tests (unit + real test SAC)
+pnpm test                             # 13 TypeScript verification core tests
+pnpm --dir web install && pnpm web:dev # Open the static live browser verifier (Horizon + Soroban RPC, no wallet)
+pnpm demo:setup                       # Deploy a brand-new BONUSD + ClawCap on Testnet and run all 6 proofs
 ```
 
 **Prerequisites**: Rust (`wasm32v1-none`), `stellar-cli` 30.x (only to rebuild `.wasm`), Node.js ≥ 22, `pnpm`.
@@ -67,7 +67,7 @@ pnpm demo:setup     # Deploy a brand-new BONUSD + ClawCap on Testnet and run all
 | Execute `100 BONUSD` (2/2 quorum) | [`0d0eda...62bb`](https://stellar.expert/explorer/testnet/tx/0d0eda6dfd0c1d6460e97441951e436a80ede63a59b1185ec1bd668629ca62bb) (ledger `6350392`, balance `500 → 400 BONUSD`) |
 | Replay `+1 BONUSD` | Rejected (`Error(Contract, #11) ExceedsCaseCap`), balance unchanged (`400 BONUSD`) |
 | Classic `ClawbackOp` bypass | Rejected (`tx_bad_auth`, issuer locked) |
-| Wrong-role `open_case` by `executorA` | Rejected on-chain (`5170f2...9f02`) |
+| Wrong-role `open_case` by `executorA` | Rejected on-chain ([`5170f2...9f02`](https://stellar.expert/explorer/testnet/tx/5170f26c2f3d04563388738f42d26cd4678cf55a8bca976fdb02b48464929f02)) |
 
 ---
 
