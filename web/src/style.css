@@ -1,0 +1,487 @@
+:root {
+  --paper: #fafaf8;
+  --sheet: #ffffff;
+  --ink: #111315;
+  --muted: #4f555b;
+  --rule: #dcdcd5;
+  --rule-strong: #b9b9b0;
+  --pass: #1a7f37;
+  --pass-bg: #e9f5ec;
+  --fail: #b42318;
+  --fail-bg: #fdecea;
+  --amber: #a15c07;
+  --amber-bg: #fdf3e1;
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.5 var(--sans);
+  -webkit-text-size-adjust: 100%;
+}
+
+code,
+.mono {
+  font-family: var(--mono);
+  font-size: 0.875em;
+}
+
+a {
+  color: var(--ink);
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 2px;
+}
+a:hover {
+  text-decoration-color: var(--ink);
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  line-height: 1.2;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid var(--ink);
+  background: var(--sheet);
+  color: var(--ink);
+  border-radius: 4px;
+  padding: 0.5rem 0.875rem;
+  min-height: 44px;
+}
+button:hover:not(:disabled) {
+  background: #f0f0ec;
+}
+button:disabled {
+  cursor: progress;
+  opacity: 0.55;
+}
+button:focus-visible,
+input:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+button.primary {
+  background: var(--ink);
+  color: var(--sheet);
+  font-weight: 600;
+  padding: 0.75rem 1.25rem;
+}
+button.primary:hover:not(:disabled) {
+  background: #2b2f33;
+}
+
+/* ---------- masthead ---------- */
+
+.masthead {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 3rem 1.25rem 2rem;
+  border-bottom: 2px solid var(--ink);
+}
+.masthead h1 {
+  font-size: clamp(1.6rem, 3.6vw, 2.6rem);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  max-width: 26ch;
+}
+.masthead .num {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+.lede {
+  max-width: 68ch;
+  margin: 1rem 0 1.5rem;
+  color: var(--muted);
+  font-size: 1.0625rem;
+}
+.action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+.action-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.banner {
+  margin-top: 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--amber);
+  background: var(--amber-bg);
+  border-radius: 4px;
+}
+.banner[hidden] {
+  display: none;
+}
+.banner p {
+  margin: 0;
+  flex: 1 1 32ch;
+}
+
+/* ---------- layout ---------- */
+
+.layout {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 2rem 1.25rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.panel {
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 1.5rem;
+}
+.panel h2 {
+  font-size: 1.25rem;
+}
+.panel h3 {
+  font-size: 1.0625rem;
+  margin-top: 2rem;
+}
+.panel-sub {
+  margin: 0.375rem 0 1rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+.panel-sub.ok {
+  color: var(--pass);
+  font-weight: 600;
+}
+.panel-sub.bad {
+  color: var(--fail);
+  font-weight: 600;
+}
+
+/* ---------- cap gauge ---------- */
+
+.cap {
+  margin: 1.25rem 0 1.5rem;
+}
+.cap-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-weight: 600;
+}
+.cap-head .mono {
+  font-size: 1.125rem;
+}
+.cap-track {
+  position: relative;
+  height: 14px;
+  margin: 0.5rem 0;
+  border: 1px solid var(--ink);
+  background: repeating-linear-gradient(
+    to right,
+    transparent 0,
+    transparent calc(10% - 1px),
+    var(--rule) calc(10% - 1px),
+    var(--rule) 10%
+  );
+}
+.cap-fill {
+  height: 100%;
+  width: 0;
+  background: var(--ink);
+  transition: width 400ms ease-out;
+}
+.cap-fill.full {
+  background: var(--amber);
+}
+.cap-foot {
+  margin: 0;
+  color: var(--muted);
+}
+.cap-foot.warn {
+  color: var(--amber);
+}
+
+/* ---------- tables ---------- */
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+th,
+td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.625rem 0.5rem;
+  border-bottom: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+thead th {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+  border-bottom: 1px solid var(--rule-strong);
+}
+tbody th {
+  font-weight: 600;
+}
+.facts td:last-child {
+  min-width: 11rem;
+}
+
+/* ---------- tags ---------- */
+
+.tag {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.0625rem 0.375rem;
+  border-radius: 3px;
+  border: 1px solid currentColor;
+  white-space: nowrap;
+}
+.tag.pass {
+  color: var(--pass);
+  background: var(--pass-bg);
+}
+.tag.fail {
+  color: var(--fail);
+  background: var(--fail-bg);
+}
+.tag.wait {
+  color: var(--amber);
+  background: var(--amber-bg);
+}
+.tag.idle {
+  color: var(--muted);
+}
+
+/* ---------- links ---------- */
+
+.links {
+  list-style: none;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  font-size: 0.9375rem;
+}
+.links li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.375rem 0;
+  border-bottom: 1px dotted var(--rule);
+}
+
+/* ---------- simulator ---------- */
+
+.sim {
+  margin-top: 0.5rem;
+}
+.sim-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+}
+.sim-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+.sim-form label {
+  width: 100%;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.sim-input {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--rule-strong);
+  border-radius: 4px;
+  background: var(--sheet);
+  min-height: 44px;
+}
+.sim-input:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.sim-input input {
+  font: 1rem var(--mono);
+  border: 0;
+  outline: 0;
+  padding: 0.5rem 0.625rem;
+  width: 8.5rem;
+  background: transparent;
+}
+.sim-input .unit {
+  font: 0.8125rem var(--mono);
+  color: var(--muted);
+  padding-right: 0.625rem;
+}
+.sim-error {
+  color: var(--fail);
+  margin: 0.75rem 0 0;
+  font-size: 0.9375rem;
+}
+.journal {
+  margin-top: 1rem;
+}
+.journal .empty td {
+  color: var(--muted);
+}
+
+/* ---------- audit ---------- */
+
+.checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.checks li {
+  display: grid;
+  grid-template-columns: 4.25rem minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.checks .tag {
+  justify-self: start;
+  align-self: start;
+  margin-top: 0.125rem;
+}
+.check-name {
+  margin: 0;
+  font-weight: 600;
+}
+.check-detail {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.check-detail:empty {
+  display: none;
+}
+
+.recorded {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.9375rem;
+}
+.recorded li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.recorded .tag {
+  margin-right: 0.375rem;
+}
+
+/* ---------- limits & footer ---------- */
+
+.limits {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 1rem 1.25rem 2rem;
+}
+.limits h2 {
+  font-size: 1.25rem;
+  margin-bottom: 0.75rem;
+}
+.limits p {
+  max-width: 68ch;
+  margin: 0 0 0.875rem;
+}
+
+.foot {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 1.25rem 1.25rem 3rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.foot p {
+  max-width: 75ch;
+  margin: 0;
+}
+
+/* ---------- narrow screens ---------- */
+
+@media (max-width: 860px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .masthead {
+    padding-top: 2rem;
+  }
+  .panel {
+    padding: 1.125rem;
+  }
+}
+
+@media (max-width: 520px) {
+  .facts thead {
+    display: none;
+  }
+  .facts tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    border-bottom: 1px solid var(--rule);
+    padding: 0.5rem 0;
+  }
+  .facts th[scope='row'] {
+    grid-column: 1 / -1;
+    padding-bottom: 0.125rem;
+  }
+  .facts th,
+  .facts td {
+    border: 0;
+    padding: 0.25rem 0.375rem;
+  }
+  .facts td:last-child {
+    min-width: 0;
+  }
+  .facts td:nth-of-type(1)::before {
+    content: 'Recorded';
+  }
+  .facts td:nth-of-type(2)::before {
+    content: 'Live';
+  }
+  .facts td::before {
+    display: block;
+    font-family: var(--sans);
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cap-fill {
+    transition: none;
+  }
+}

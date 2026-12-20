@@ -47,6 +47,7 @@ To run the full test suites locally or deploy a fresh testnet instance via Frien
 ```bash
 cargo test          # 23 Soroban contract invariant tests (unit + real test SAC)
 pnpm test           # 13 TypeScript verification core tests
+pnpm web:dev        # Open the static live browser verifier (Horizon + Soroban RPC, no wallet)
 pnpm demo:setup     # Deploy a brand-new BONUSD + ClawCap on Testnet and run all 6 proofs
 ```
 
@@ -58,15 +59,15 @@ pnpm demo:setup     # Deploy a brand-new BONUSD + ClawCap on Testnet and run all
 
 | Artifact | Value / Link |
 |---|---|
-| Asset | `BONUSD` issued by [`GB23DW...J5SV`](https://stellar.expert/explorer/testnet/account/GB23DWBYJZSSOKCK4ZVEJILBJ4O4DBPPBE74MFVVWIFZJDOX4U63J5SV) (`master_weight = 0`, 0 active signers) |
-| SAC Contract | [`CASNDN...RTAO`](https://stellar.expert/explorer/testnet/contract/CASNDNHKWJXJWVFCOENIDXHJ5BBBJZQGXAH5SQ7ZNAA53N77J5O7RTAO) (`admin = ClawCap`) |
-| ClawCap Contract | [`CBHYV4...O2JB`](https://stellar.expert/explorer/testnet/contract/CBHYV4BY6OXZ4O6HT4NKPEZWGO6TVOM5O4UBEOA3S5IT7AJPFC6ZO2JB) |
-| Open Case `#42` (cap `100 BONUSD`) | [`3219b3...7bbe`](https://stellar.expert/explorer/testnet/tx/3219b3f0447b6c4eed5f574d1af588a64849155f2d9afa3863c644e8375a7bbe) |
+| Asset | `BONUSD` issued by [`GDDWEP...BFS7`](https://stellar.expert/explorer/testnet/account/GDDWEP5QAWV3DABKBDX2OTJAWJT5FSVAER6K64WI3PZU7ILNG5GABFS7) (`master_weight = 0`, 0 active signers) |
+| SAC Contract | [`CDQAHY...LY7N`](https://stellar.expert/explorer/testnet/contract/CDQAHYBGYKK3WMHMXFB2MNT6QCFFV4GQJLRZS7UBCBC6YKKIAM65LY7N) (`admin = ClawCap`) |
+| ClawCap Contract | [`CAMCYC...5GSR`](https://stellar.expert/explorer/testnet/contract/CAMCYC2KVFCOVJ5STXOKR5MQT6WKILS4SDH57OVKZFSXEQD3RY4G5GSR) |
+| Open Case `#42` (cap `100 BONUSD`, expiry ledger `6950390`) | [`809ae6...0696`](https://stellar.expert/explorer/testnet/tx/809ae6d49e9d09b52e7217c1ef90d24591143790232d69de2a6b0d1173920696) |
 | Execute `101 BONUSD` | Rejected (`Error(Contract, #11) ExceedsCaseCap`), balance unchanged (`500 BONUSD`) |
-| Execute `100 BONUSD` (2/2 quorum) | [`fb567d...d637`](https://stellar.expert/explorer/testnet/tx/fb567d9d1b323ffad48f1abb856b8ece046efc8bece8fe203a4a0fea47bcd637) (ledger `6350292`, balance `500 → 400 BONUSD`) |
+| Execute `100 BONUSD` (2/2 quorum) | [`0d0eda...62bb`](https://stellar.expert/explorer/testnet/tx/0d0eda6dfd0c1d6460e97441951e436a80ede63a59b1185ec1bd668629ca62bb) (ledger `6350392`, balance `500 → 400 BONUSD`) |
 | Replay `+1 BONUSD` | Rejected (`Error(Contract, #11) ExceedsCaseCap`), balance unchanged (`400 BONUSD`) |
 | Classic `ClawbackOp` bypass | Rejected (`tx_bad_auth`, issuer locked) |
-| Wrong-role `open_case` by `executorA` | Rejected on-chain (`bf75b8...3b9d`) |
+| Wrong-role `open_case` by `executorA` | Rejected on-chain (`5170f2...9f02`) |
 
 ---
 

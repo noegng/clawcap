@@ -1,0 +1,261 @@
+import './style.css';
+import { decimalToStroops, STROOPS_PER_UNIT } from '../../scripts/lib/verify-core';
+import {
+  CHECK_NAMES,
+  describeRejection,
+  EXPECTED_HOLDER_AFTER_STROOPS,
+  OVER_CAP_STROOPS,
+  REPLAY_STROOPS,
+  runChecks,
+  type CheckOutcome,
+  type LiveFacts,
+} from './checks';
+import { deployment, explorer, NetworkError, proof, readCase, simulateClawback } from './stellar';
+
+function el<T extends HTMLElement = HTMLElement>(id: string): T {
+  const node = document.getElementById(id);
+  if (!node) {
+    throw new Error(`Missing #${id}`);
+  }
+  return node as T;
+}
+
+const short = (value: string, head = 6, tail = 6): string =>
+  value.length <= head + tail + 1 ? value : `${value.slice(0, head)}…${value.slice(-tail)}`;
+
+function formatBonusd(stroops: bigint): string {
+  const sign = stroops < 0n ? '-' : '';
+  const abs = stroops < 0n ? -stroops : stroops;
+  const whole = abs / STROOPS_PER_UNIT;
+  const frac = (abs % STROOPS_PER_UNIT).toString().padStart(7, '0').replace(/0+$/, '');
+  return `${sign}${whole}${frac ? `.${frac}` : ''}`;
+}
+
+function link(href: string, text: string): HTMLAnchorElement {
+  const a = document.createElement('a');
+  a.href = href;
+  a.textContent = text;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  return a;
+}
+
+function setTag(cell: HTMLElement, tone: 'pass' | 'fail' | 'wait', label: string, detail?: string): void {
+  const tag = document.createElement('span');
+  tag.className = `tag ${tone}`;
+  tag.textContent = label;
+  cell.replaceChildren(tag);
+  if (detail) {
+    cell.append(` ${detail}`);
+  }
+}
+
+// ---------- static recorded facts ----------
+
+const caseLink = el<HTMLAnchorElement>('case-id');
+caseLink.textContent = short(proof.caseIdHex, 8, 8);
+caseLink.title = proof.caseIdHex;
+caseLink.href = explorer.contract(deployment.clawcapContractId);
+
+el('rec-admin').textContent = short(proof.sacAdminContractId);
+el('rec-tx').replaceChildren(
+  link(explorer.tx(proof.accept100TxHash), short(proof.accept100TxHash, 8, 4)),
+  document.createElement('br'),
+  `ledger ${proof.accept100Ledger}`,
+);
+el('rec-bypass').textContent = proof.rejectClassicBypassError;
+el('rec-101').textContent = `${proof.reject101Error} ExceedsCaseCap`;
+el('deployed-at').textContent = deployment.deployedAt.replace('T', ' ').replace(/\.\d+Z$/, ' UTC');
+
+const linkItems: [string, string, string][] = [
+  ['ClawCap contract', explorer.contract(deployment.clawcapContractId), deployment.clawcapContractId],
+  ['BONUSD asset contract (SAC)', explorer.contract(deployment.sacContractId), deployment.sacContractId],
+  ['Classic issuer account', explorer.account(deployment.issuerPublicKey), deployment.issuerPublicKey],
+  ['Holder (case target)', explorer.account(deployment.holderPublicKey), deployment.holderPublicKey],
+];
+el('links').replaceChildren(
+  ...linkItems.map(([label, href, id]) => {
+    const li = document.createElement('li');
+    const name = document.createElement('span');
+    name.textContent = label;
+    const a = link(href, short(id, 8, 8));
+    a.className = 'mono';
+    a.title = id;
+    li.append(name, a);
+    return li;
+  }),
+);
+
+const checkRows = CHECK_NAMES.map((name) => {
+  const li = document.createElement('li');
+  const status = document.createElement('span');
+  status.className = 'tag idle';
+  status.textContent = '[ — ]';
+  const body = document.createElement('div');
+  const title = document.createElement('p');
+  title.className = 'check-name';
+  title.textContent = name;
+  const detail = document.createElement('p');
+  detail.className = 'check-detail mono';
+  body.append(title, detail);
+  li.append(status, body);
+  return { li, status, detail };
+});
+el('checks').replaceChildren(...checkRows.map((row) => row.li));
+
+// ---------- live verification ----------
+
+const runButton = el<HTMLButtonElement>('run');
+const banner = el('banner');
+
+function renderCheck(index: number, result: CheckOutcome): void {
+  const row = checkRows[index];
+  if (!row) return;
+  row.status.className = `tag ${result.status}`;
+  row.status.textContent = result.status === 'pass' ? '[PASS]' : '[FAIL]';
+  row.detail.textContent = result.detail;
+}
+
+function renderFacts(facts: LiveFacts): void {
+  const balanceCell = el('live-balance');
+  if (facts.holderBalanceStroops !== undefined) {
+    const ok = facts.holderBalanceStroops === EXPECTED_HOLDER_AFTER_STROOPS;
+    setTag(balanceCell, ok ? 'pass' : 'fail', ok ? 'VERIFIED' : 'MISMATCH', `${formatBonusd(facts.holderBalanceStroops)} BONUSD`);
+  }
+  if (facts.issuer) {
+    const { locked, masterWeight, activeSignersCount } = facts.issuer;
+    setTag(el('live-issuer'), locked ? 'pass' : 'fail', locked ? 'LOCKED' : 'NOT LOCKED');
+    el('live-issuer').append(document.createElement('br'), `master_weight = ${masterWeight}`, document.createElement('br'), `active_signers = ${activeSignersCount}`);
+  }
+  if (facts.sacAdmin) {
+    const ok = facts.sacAdmin === deployment.clawcapContractId;
+    setTag(el('live-admin'), ok ? 'pass' : 'fail', ok ? '= ClawCap' : 'OTHER', short(facts.sacAdmin));
+  }
+  if (facts.tx) {
+    setTag(el('live-tx'), facts.tx.successful ? 'pass' : 'fail', facts.tx.successful ? 'CONFIRMED' : 'FAILED', `ledger ${facts.tx.ledger}`);
+  }
+}
+
+async function refreshCase(): Promise<void> {
+  const foot = el('cap-foot');
+  try {
+    const live = await readCase();
+    const pct = live.cap > 0n ? Number((live.used * 1000n) / live.cap) / 10 : 0;
+    el('cap-figure').textContent = `${formatBonusd(live.used)} / ${formatBonusd(live.cap)} BONUSD`;
+    const fill = el('cap-fill');
+    fill.style.width = `${Math.min(pct, 100)}%`;
+    fill.classList.toggle('full', live.used >= live.cap);
+    const ledgersLeft = live.expiryLedger - live.latestLedger;
+    foot.textContent =
+      ledgersLeft >= 0
+        ? `Live · ledger ${live.latestLedger} · case expires at ledger ${live.expiryLedger} (${ledgersLeft} ledgers left)`
+        : `Live · ledger ${live.latestLedger} · case expired at ledger ${live.expiryLedger}`;
+    foot.classList.toggle('warn', ledgersLeft < 0);
+  } catch (err) {
+    foot.textContent = `Could not read the case: ${err instanceof Error ? err.message : String(err)}`;
+    foot.classList.add('warn');
+    if (err instanceof NetworkError) throw err;
+  }
+}
+
+async function runVerification(): Promise<void> {
+  runButton.disabled = true;
+  runButton.textContent = 'Verifying…';
+  banner.hidden = true;
+  const summary = el('audit-summary');
+  summary.textContent = 'Running against testnet…';
+  for (const row of checkRows) {
+    row.status.className = 'tag wait';
+    row.status.textContent = '[ … ]';
+    row.detail.textContent = '';
+  }
+
+  const facts: LiveFacts = {};
+  const results: CheckOutcome[] = [];
+  let caseNetworkError = false;
+
+  await Promise.all([
+    runChecks(facts, (index, result) => {
+      results[index] = result;
+      renderCheck(index, result);
+      renderFacts(facts);
+    }),
+    refreshCase().catch(() => {
+      caseNetworkError = true;
+    }),
+  ]);
+
+  const passed = results.filter((r) => r.status === 'pass').length;
+  const networkFailures = results.some((r) => r.status === 'fail' && r.network) || caseNetworkError;
+  summary.textContent = `${passed}/${CHECK_NAMES.length} checks passed · ${new Date().toISOString().slice(11, 19)} UTC`;
+  summary.className = `panel-sub ${passed === CHECK_NAMES.length ? 'ok' : 'bad'}`;
+
+  if (networkFailures) {
+    el('banner-text').textContent =
+      'Some Stellar testnet endpoints could not be reached. Results above are incomplete, not negative. Check your connection and retry.';
+    banner.hidden = false;
+  }
+  runButton.disabled = false;
+  runButton.textContent = 'Run again';
+}
+
+runButton.addEventListener('click', () => void runVerification());
+el('retry').addEventListener('click', () => void runVerification());
+
+// ---------- simulator ----------
+
+const journal = el('journal-body');
+const simError = el('sim-error');
+const simButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.sim button'));
+
+async function attempt(amountStroops: bigint): Promise<void> {
+  simError.hidden = true;
+  simButtons.forEach((b) => (b.disabled = true));
+  const row = document.createElement('tr');
+  const cells = Array.from({ length: 4 }, () => document.createElement('td'));
+  cells[0]!.className = 'mono';
+  cells[0]!.textContent = `${formatBonusd(amountStroops)} BONUSD`;
+  setTag(cells[1]!, 'wait', 'SIMULATING…');
+  cells[2]!.className = 'mono';
+  cells[3]!.className = 'mono';
+  row.append(...cells);
+  journal.querySelector('.empty')?.remove();
+  journal.prepend(row);
+
+  try {
+    const sim = await simulateClawback(amountStroops);
+    if (sim.ok) {
+      setTag(cells[1]!, 'wait', 'WOULD SUCCEED', '(simulation only, not submitted)');
+    } else {
+      setTag(cells[1]!, 'fail', 'REJECTED', describeRejection(sim));
+    }
+    cells[2]!.textContent = String(sim.latestLedger);
+    cells[3]!.textContent = `${sim.latencyMs} ms`;
+  } catch (err) {
+    setTag(cells[1]!, 'wait', 'NO ANSWER', err instanceof Error ? err.message : String(err));
+    cells[2]!.textContent = '—';
+    cells[3]!.textContent = '—';
+  } finally {
+    simButtons.forEach((b) => (b.disabled = false));
+  }
+}
+
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-amount]')) {
+  const amount = button.dataset.amount === '101' ? OVER_CAP_STROOPS : REPLAY_STROOPS;
+  button.addEventListener('click', () => void attempt(amount));
+}
+
+el<HTMLFormElement>('sim-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const raw = el<HTMLInputElement>('sim-amount').value.trim();
+  let stroops: bigint;
+  try {
+    stroops = decimalToStroops(raw);
+  } catch {
+    simError.textContent = 'Enter a positive amount in BONUSD, up to 7 decimals (e.g. 0.5 or 250).';
+    simError.hidden = false;
+    return;
+  }
+  // Zero is sent as-is: the contract answers #4 InvalidAmount.
+  void attempt(stroops);
+});

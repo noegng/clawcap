@@ -349,7 +349,8 @@ async function main(): Promise<void> {
   const caseIdBytes = crypto.randomBytes(32);
   const caseIdHex = caseIdBytes.toString('hex');
   const latestLedger = (await rpcServer.getLatestLedger()).sequence;
-  const expiryLedger = latestLedger + 5000;
+  // ~35 days at ~5s/ledger so the case stays active for judges through January 2027.
+  const expiryLedger = latestLedger + 600_000;
 
   console.log(`[proof] 6a. open_case(cap=100 BONUSD, expiry=${expiryLedger}) by opener...`);
   const openCaseRes = await submitSorobanOperation(

@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Live, read-only verification of the ClawCap bounded-clawback contract on Stellar testnet." />
+    <title>ClawCap — live testnet verification</title>
+  </head>
+  <body>
+    <header class="masthead">
+      <h1>
+        <span class="brand">ClawCap</span> — Even two authorized officers cannot claw back
+        <span class="num">101&nbsp;BONUSD</span> on a <span class="num">100&nbsp;BONUSD</span> dispute.
+      </h1>
+      <p class="lede">
+        The asset’s Stellar Asset Contract admin was handed to an immutable Soroban contract
+        that only claws back within a case cap, with two executor signatures. The Classic issuer
+        account was then locked (<code>master_weight = 0</code>, no signers), so nobody can go
+        around the contract.
+      </p>
+      <div class="action">
+        <button type="button" id="run" class="primary">Run Live Testnet Verification</button>
+        <p class="action-note" id="run-note">
+          Read-only calls to Stellar Horizon &amp; Soroban RPC. No wallet, no keys.
+        </p>
+      </div>
+      <div class="banner" id="banner" role="alert" hidden>
+        <p id="banner-text"></p>
+        <button type="button" id="retry">Retry</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="panel case" aria-labelledby="case-title">
+        <h2 id="case-title">Dispute #42 — case file</h2>
+        <p class="panel-sub">
+          “#42” is the demo label. On-chain <code>case_id</code>
+          <a class="mono" id="case-id" target="_blank" rel="noopener"></a>
+        </p>
+
+        <div class="cap" aria-live="polite">
+          <div class="cap-head">
+            <span>Cap consumed</span>
+            <span class="mono" id="cap-figure">— / 100 BONUSD</span>
+          </div>
+          <div class="cap-track" aria-hidden="true">
+            <div class="cap-fill" id="cap-fill"></div>
+          </div>
+          <p class="cap-foot mono" id="cap-foot">Not read yet.</p>
+        </div>
+
+        <table class="facts">
+          <thead>
+            <tr>
+              <th scope="col">Fact</th>
+              <th scope="col">Recorded at setup</th>
+              <th scope="col">Live on testnet</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Holder balance</th>
+              <td class="mono">500 → 400 BONUSD</td>
+              <td class="mono" id="live-balance">not run</td>
+            </tr>
+            <tr>
+              <th scope="row">Classic issuer</th>
+              <td class="mono">master_weight = 0<br />active_signers = 0</td>
+              <td class="mono" id="live-issuer">not run</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>sac.admin()</code></th>
+              <td class="mono" id="rec-admin"></td>
+              <td class="mono" id="live-admin">not run</td>
+            </tr>
+            <tr>
+              <th scope="row">100 BONUSD clawback</th>
+              <td class="mono" id="rec-tx"></td>
+              <td class="mono" id="live-tx">not run</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <ul class="links" id="links"></ul>
+
+        <div class="sim" aria-labelledby="sim-title">
+          <h3 id="sim-title">Try a clawback yourself</h3>
+          <p class="panel-sub">
+            Each attempt simulates <code>execute_clawback(case_id, amount)</code> against
+            <span class="mono">soroban-testnet.stellar.org</span>. Nothing is signed or submitted.
+          </p>
+          <div class="sim-controls">
+            <button type="button" data-amount="101">Test 101 BONUSD (exceeds cap)</button>
+            <button type="button" data-amount="1">Test +1 BONUSD (replay)</button>
+            <form id="sim-form" class="sim-form" novalidate>
+              <label for="sim-amount">Amount</label>
+              <div class="sim-input">
+                <input id="sim-amount" name="amount" inputmode="decimal" autocomplete="off" placeholder="e.g. 0.5" />
+                <span class="unit">BONUSD</span>
+              </div>
+              <button type="submit">Simulate</button>
+            </form>
+          </div>
+          <p class="sim-error" id="sim-error" role="alert" hidden></p>
+          <table class="journal">
+            <thead>
+              <tr>
+                <th scope="col">Amount</th>
+                <th scope="col">Verdict</th>
+                <th scope="col">Ledger</th>
+                <th scope="col">Latency</th>
+              </tr>
+            </thead>
+            <tbody id="journal-body">
+              <tr class="empty"><td colspan="4">No attempt yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel audit" aria-labelledby="audit-title">
+        <h2 id="audit-title">Audit — the 6 checks of <code>pnpm verify</code></h2>
+        <p class="panel-sub" id="audit-summary">Not run yet. Same checks as the CLI, from your browser.</p>
+        <ol class="checks" id="checks"></ol>
+
+        <h3>Also recorded on-chain at setup</h3>
+        <p class="panel-sub">From <code>deployments/testnet-proof.json</code>. Not re-run here, since each needs a signed transaction.</p>
+        <ul class="recorded">
+          <li>
+            <span class="tag fail">REJECTED</span>
+            Classic <code>ClawbackOp</code> signed by the issuer →
+            <span class="mono" id="rec-bypass"></span>
+          </li>
+          <li>
+            <span class="tag fail">REJECTED</span>
+            <code>open_case</code> called by an executor (wrong role) →
+            <span class="mono">failed on-chain</span>
+          </li>
+          <li>
+            <span class="tag fail">REJECTED</span>
+            <code>execute_clawback(101)</code> before the 100 →
+            <span class="mono" id="rec-101"></span>
+          </li>
+        </ul>
+      </section>
+    </main>
+
+    <section class="limits" aria-labelledby="limits-title">
+      <h2 id="limits-title">Honest limits</h2>
+      <p>
+        <strong>Synthetic asset.</strong> BONUSD is a throwaway testnet asset created for this demo.
+        It carries no value and was never offered to anyone.
+      </p>
+      <p>
+        <strong>Clawback burns, it does not refund.</strong> The 100 clawed-back units are destroyed.
+        Returning value to a victim is a separate payment that ClawCap does not perform.
+      </p>
+      <p>
+        <strong>Only what the holder still has.</strong> If funds have already left the target
+        account, they are out of reach of this case. The cap bounds the damage, it does not chase money.
+      </p>
+      <p>
+        <strong>Fixed supply in this demo.</strong> The contract has no <code>mint</code>, and the
+        issuer is locked, so the BONUSD supply cannot grow. A real issuer would need its own
+        controlled minting path.
+      </p>
+      <p>
+        <strong>Simulations expire with the case.</strong> The demo case has an expiry ledger. Past it,
+        any clawback attempt is rejected with <code>#8 CaseExpired</code> before the cap check, and the
+        two simulation checks above will show that instead of <code>#11</code>.
+      </p>
+    </section>
+
+    <footer class="foot">
+      <p>
+        Deployed <span class="mono" id="deployed-at"></span> on Stellar testnet. Source:
+        <code>deployments/testnet.json</code>. Command-line equivalent: <code>pnpm verify</code>.
+      </p>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
