@@ -170,4 +170,10 @@ describe('secret leak detection', () => {
       /detected Stellar secret key\(s\) in testnet\.json/,
     );
   });
+
+  it('validates side-by-side baseline 500 -> 399 UNCAPUSD transition for a 101 clawback', () => {
+    const res = checkBalanceTransition('5000000000', 3_990_000_000n, 1_010_000_000n);
+    expect(res.valid).toBe(true);
+    expect(res.deltaStroops).toBe(1_010_000_000n);
+  });
 });

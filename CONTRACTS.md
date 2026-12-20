@@ -110,6 +110,11 @@ pub struct Case {
   "accept100Ledger": 0,
   "rejectReplay1Error": "Error(Contract, #11)",
   "rejectClassicBypassError": "tx_bad_auth",
-  "rejectExecutorOpenCaseError": "HostError"
+  "rejectExecutorOpenCaseError": "HostError",
+  "baselineAssetCode": "UNCAPUSD",
+  "baselineIssuerPublicKey": "G...",
+  "baselineAccept101TxHash": "...",
+  "baselineBalanceBefore": "5000000000",
+  "baselineBalanceAfter": "3990000000"
 }
 ```

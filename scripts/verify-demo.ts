@@ -208,6 +208,44 @@ async function main(): Promise<void> {
     }),
   );
 
+  // 7. Side-by-side baseline: standard issuer WITHOUT ClawCap allowed 101 UNCAPUSD (500 -> 399)
+  checks.push(
+    await runCheck(
+      'Side-by-side baseline: standard issuer (no ClawCap) allowed 101 UNCAPUSD (500 -> 399)',
+      async () => {
+        const txRecord = await horizon
+          .transactions()
+          .transaction(proof.baselineAccept101TxHash)
+          .call();
+        if (!txRecord.successful) {
+          throw new Error(`Baseline tx ${proof.baselineAccept101TxHash} was not successful`);
+        }
+        const holderAccount = (await horizon.loadAccount(
+          deployment.holderPublicKey,
+        )) as unknown as HorizonAccountLike;
+        const liveBaseline = getAssetBalanceStroops(
+          holderAccount,
+          proof.baselineAssetCode,
+          proof.baselineIssuerPublicKey,
+        );
+        if (liveBaseline !== 3_990_000_000n) {
+          throw new Error(
+            `Expected 399 ${proof.baselineAssetCode} (3990000000 stroops), got ${String(liveBaseline)}`,
+          );
+        }
+        const transition = checkBalanceTransition(
+          proof.baselineBalanceBefore,
+          liveBaseline,
+          OVER_CAP_STROOPS,
+        );
+        if (!transition.valid) {
+          throw new Error(transition.reason ?? 'Invalid baseline balance transition');
+        }
+        return `tx=${proof.baselineAccept101TxHash} ledger=${txRecord.ledger_attr} balance=399 ${proof.baselineAssetCode} (500 -> 399 without ClawCap)`;
+      },
+    ),
+  );
+
   console.log('\n=== ClawCap Testnet Independent Verification ===\n');
   let failedCount = 0;
   for (const check of checks) {

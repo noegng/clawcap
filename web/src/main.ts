@@ -54,8 +54,8 @@ function setTag(cell: HTMLElement, tone: 'pass' | 'fail' | 'wait', label: string
 
 const caseLink = el<HTMLAnchorElement>('case-id');
 caseLink.textContent = short(proof.caseIdHex, 8, 8);
-caseLink.title = proof.caseIdHex;
-caseLink.href = explorer.contract(deployment.clawcapContractId);
+caseLink.title = `${proof.caseIdHex} (open_case tx ${proof.openCaseTxHash})`;
+caseLink.href = explorer.tx(proof.openCaseTxHash);
 
 el('rec-admin').textContent = short(proof.sacAdminContractId);
 el('rec-tx').replaceChildren(
@@ -63,8 +63,21 @@ el('rec-tx').replaceChildren(
   document.createElement('br'),
   `ledger ${proof.accept100Ledger}`,
 );
+el('rec-baseline').replaceChildren(
+  link(explorer.tx(proof.baselineAccept101TxHash), short(proof.baselineAccept101TxHash, 8, 4)),
+);
 el('rec-bypass').textContent = proof.rejectClassicBypassError;
 el('rec-101').textContent = `${proof.reject101Error} ExceedsCaseCap`;
+const wrongRoleHashMatch = /[0-9a-f]{64}/i.exec(proof.rejectExecutorOpenCaseError);
+if (wrongRoleHashMatch) {
+  const hash = wrongRoleHashMatch[0];
+  el('rec-wrong-role').replaceChildren(
+    link(explorer.tx(hash), short(hash, 8, 4)),
+    ' (failed on-chain)',
+  );
+} else {
+  el('rec-wrong-role').textContent = proof.rejectExecutorOpenCaseError;
+}
 el('deployed-at').textContent = deployment.deployedAt.replace('T', ' ').replace(/\.\d+Z$/, ' UTC');
 
 const linkItems: [string, string, string][] = [
@@ -72,6 +85,7 @@ const linkItems: [string, string, string][] = [
   ['BONUSD asset contract (SAC)', explorer.contract(deployment.sacContractId), deployment.sacContractId],
   ['Classic issuer account', explorer.account(deployment.issuerPublicKey), deployment.issuerPublicKey],
   ['Holder (case target)', explorer.account(deployment.holderPublicKey), deployment.holderPublicKey],
+  ['open_case tx (#42)', explorer.tx(proof.openCaseTxHash), proof.openCaseTxHash],
 ];
 el('links').replaceChildren(
   ...linkItems.map(([label, href, id]) => {
@@ -225,9 +239,9 @@ async function attempt(amountStroops: bigint): Promise<void> {
   try {
     const sim = await simulateClawback(amountStroops);
     if (sim.ok) {
-      setTag(cells[1]!, 'wait', 'WOULD SUCCEED', '(simulation only, not submitted)');
+      setTag(cells[1]!, 'fail', 'WOULD SUCCEED', '(unexpected — simulation only, not submitted)');
     } else {
-      setTag(cells[1]!, 'fail', 'REJECTED', describeRejection(sim));
+      setTag(cells[1]!, 'pass', 'BLOCKED (expected)', describeRejection(sim));
     }
     cells[2]!.textContent = String(sim.latestLedger);
     cells[3]!.textContent = `${sim.latencyMs} ms`;
@@ -259,3 +273,6 @@ el<HTMLFormElement>('sim-form').addEventListener('submit', (event) => {
   // Zero is sent as-is: the contract answers #4 InvalidAmount.
   void attempt(stroops);
 });
+
+// Auto-run live verification on page load so judges see live results immediately.
+void runVerification();

@@ -31,6 +31,11 @@ export interface TestnetProof {
   rejectReplay1Error: string;
   rejectClassicBypassError: string;
   rejectExecutorOpenCaseError: string;
+  baselineAssetCode: string;
+  baselineIssuerPublicKey: string;
+  baselineAccept101TxHash: string;
+  baselineBalanceBefore: string;
+  baselineBalanceAfter: string;
 }
 
 export interface HorizonSignerLike {

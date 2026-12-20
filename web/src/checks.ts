@@ -31,6 +31,7 @@ export const CHECK_NAMES = [
   '100 BONUSD clawback tx confirmed & live holder balance = 400 BONUSD',
   'Live RPC simulation execute_clawback(101 BONUSD) fails with Error(Contract, #11)',
   'Live RPC simulation execute_clawback(+1 BONUSD) fails with Error(Contract, #11)',
+  'Side-by-side baseline: standard issuer (no ClawCap) allowed 101 UNCAPUSD (500 → 399)',
 ] as const;
 
 export type CheckOutcome =
@@ -129,6 +130,34 @@ export async function runChecks(
     },
     () => expectExceedsCaseCap(OVER_CAP_STROOPS),
     () => expectExceedsCaseCap(REPLAY_STROOPS),
+    async () => {
+      const [tx, holder] = await Promise.all([
+        horizonTransaction(proof.baselineAccept101TxHash),
+        horizonAccount(deployment.holderPublicKey),
+      ]);
+      if (!tx.successful) {
+        throw new Error(`Baseline tx ${tx.hash} was not successful`);
+      }
+      const baselineBalance = getAssetBalanceStroops(
+        holder,
+        proof.baselineAssetCode,
+        proof.baselineIssuerPublicKey,
+      );
+      if (baselineBalance !== 3_990_000_000n) {
+        throw new Error(
+          `Expected 399 ${proof.baselineAssetCode} (3990000000 stroops), got ${String(baselineBalance)}`,
+        );
+      }
+      const transition = checkBalanceTransition(
+        proof.baselineBalanceBefore,
+        baselineBalance,
+        OVER_CAP_STROOPS,
+      );
+      if (!transition.valid) {
+        throw new Error(transition.reason ?? 'Invalid baseline balance transition');
+      }
+      return `tx confirmed in ledger ${tx.ledger} · balance 500 → 399 ${proof.baselineAssetCode} without ClawCap`;
+    },
   ];
 
   await Promise.all(

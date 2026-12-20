@@ -465,6 +465,52 @@ async function main(): Promise<void> {
     rejectExecutorOpenCaseError = err instanceof Error ? err.message : String(err);
   }
 
+  // 6g) Side-by-side baseline: standard Classic issuer WITHOUT ClawCap allows 101 on a 100 dispute
+  console.log('[baseline] 6g. Standard issuer (no ClawCap): 101 UNCAPUSD clawback -> expect SUCCESS...');
+  const baselineIssuer = Keypair.random();
+  await fundWithFriendbot(baselineIssuer.publicKey(), 'baselineIssuer');
+  const baselineAssetCode = 'UNCAPUSD';
+  const baselineAsset = new Asset(baselineAssetCode, baselineIssuer.publicKey());
+
+  await submitClassicTx(horizon, baselineIssuer, [
+    Operation.setOptions({
+      setFlags: AuthRevocableFlag | AuthClawbackEnabledFlag,
+    }),
+  ]);
+  await submitClassicTx(horizon, holder, [
+    Operation.changeTrust({ asset: baselineAsset }),
+  ]);
+  await submitClassicTx(horizon, baselineIssuer, [
+    Operation.payment({
+      destination: holder.publicKey(),
+      asset: baselineAsset,
+      amount: '500',
+    }),
+  ]);
+  const baselineBefore = getAssetBalanceStroops(
+    (await horizon.loadAccount(holder.publicKey())) as unknown as HorizonAccountLike,
+    baselineAssetCode,
+    baselineIssuer.publicKey(),
+  );
+  if (baselineBefore !== INITIAL_MINT_STROOPS) {
+    throw new Error(`Expected 500 ${baselineAssetCode} before baseline clawback, got ${baselineBefore}`);
+  }
+  const baselineClawback101Res = await submitClassicTx(horizon, baselineIssuer, [
+    Operation.clawback({
+      asset: baselineAsset,
+      from: holder.publicKey(),
+      amount: '101',
+    }),
+  ]);
+  const baselineAfter = getAssetBalanceStroops(
+    (await horizon.loadAccount(holder.publicKey())) as unknown as HorizonAccountLike,
+    baselineAssetCode,
+    baselineIssuer.publicKey(),
+  );
+  if (baselineAfter !== 3_990_000_000n) {
+    throw new Error(`Expected 399 ${baselineAssetCode} after baseline 101 clawback, got ${baselineAfter}`);
+  }
+
   // 7) Write public deployment & proof artifacts (zero secrets)
   const deployment: TestnetDeployment = {
     network: 'testnet',
@@ -501,6 +547,11 @@ async function main(): Promise<void> {
     rejectExecutorOpenCaseError: rejectExecutorOpenCaseError.includes('HostError')
       ? 'HostError'
       : rejectExecutorOpenCaseError,
+    baselineAssetCode,
+    baselineIssuerPublicKey: baselineIssuer.publicKey(),
+    baselineAccept101TxHash: baselineClawback101Res.hash,
+    baselineBalanceBefore: baselineBefore.toString(),
+    baselineBalanceAfter: baselineAfter.toString(),
   };
 
   assertNoSecretLeaks(deployment, 'deployments/testnet.json');
