@@ -70,7 +70,7 @@ export const SCENES: readonly SceneInfo[] = [
   {
     title: 'Night shift',
     caption:
-      'Four hours in the rain on his hover-moto. Every drop-off pays rent and groceries for Kofi in a regulated digital dollar on Stellar. Each gold coin is wages he earned.',
+      'After a night delivering orders in the rain, Kofi has earned 400. Enough for rent.',
     objective: 'DELIVER ORDERS',
     cues: [[1.6, 'coin'], [2.7, 'coin'], [3.8, 'coin'], [4.9, 'coin']],
     alt: 'Pixel-art night street in the rain. Kofi rides a hover-moto past neon shops; a gold coin flies into his wallet after each delivery.',
@@ -78,15 +78,15 @@ export const SCENES: readonly SceneInfo[] = [
   {
     title: 'The glitch',
     caption:
-      'A retry bug pays Kofi’s last 100 a second time. He knows that pink coin is a mistake and must go back—his fear is a sloppy fix eating into the pay he earned.',
+      'His wallet shows 500. The app paid him 100 more than he earned.',
     objective: 'CHECK PAYOUT',
     cues: [[0.3, 'glitch'], [1.2, 'coin']],
     alt: 'A glitching notice says the payout arrived twice. Kofi’s wallet hologram shows four gold coins and one pink coin labelled “not his”.',
   },
   {
-    title: 'How it usually goes',
+    title: 'One dollar too far',
     caption:
-      'Even a 2-of-2 multisig checks who signs, not how much. On our separate MSIGUSD witness, 1 signature is refused, yet 2 signatures still take 101—cutting into Kofi’s earned pay.',
+      'The company meant to take back 100. It took 101. That last dollar was Kofi’s.\nEven a 2-of-2 multisig approved 101 on MSIGUSD.',
     objective: 'WATCH THE CLAW',
     cues: [[0.4, 'whoosh'], [1.8, 'grab']],
     alt: 'A robotic claw drops from the platform tower and lifts the pink coin together with one of Kofi’s gold coins. Kofi looks shocked.',

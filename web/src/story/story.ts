@@ -181,6 +181,9 @@ export function mountStory(onCue: (cue: Cue) => void = () => {}): Story {
   const caption = el('caption-text');
   const attacks = el('attacks');
   const storyWitness = el('story-witness');
+  const receipt = el<HTMLDetailsElement>('scene-receipt');
+  const stage = stampSlot.parentElement!;
+  const witnessHome = storyWitness.parentElement!;
   const ending = el('ending');
   const prev = el<HTMLButtonElement>('prev');
   const next = el<HTMLButtonElement>('next');
@@ -337,7 +340,17 @@ export function mountStory(onCue: (cue: Cue) => void = () => {}): Story {
     const info = SCENES[scene]!;
     step.textContent = `${scene + 1} / ${SCENES.length}`;
     title.textContent = info.title;
-    caption.textContent = info.caption;
+    const [lead, note] = info.caption.split('\n');
+    caption.textContent = lead ?? '';
+    receipt.open = false;
+    receipt.hidden = !note;
+    el('receipt-note').textContent = note ?? '';
+    if (note) {
+      receipt.append(storyWitness, stampSlot);
+    } else {
+      stage.append(stampSlot);
+      witnessHome.insertBefore(storyWitness, ending);
+    }
     canvas.setAttribute('aria-label', info.alt);
     attacks.hidden = scene !== ATTACK_SCENE;
     attackButtons.forEach((b) => (b.disabled = false));

@@ -460,3 +460,14 @@ body[data-view='story'] {
     animation: none;
   }
 }
+
+#scene-receipt summary {
+  cursor: pointer;
+  padding-block: 0.75rem;
+  color: var(--cyan);
+}
+#scene-receipt .stamp-slot {
+  position: static;
+  max-width: none;
+  margin-top: 0.75rem;
+}

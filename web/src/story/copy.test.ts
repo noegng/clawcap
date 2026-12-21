@@ -113,3 +113,13 @@ describe('README hook', () => {
     expect(readme).toContain('deployments/multisig-comparison.json');
   });
 });
+
+it('opens with three short beats and keeps the multisig explanation optional', () => {
+  for (const scene of SCENES.slice(0, 3)) {
+    const lead = scene.caption.split('\n')[0]!;
+    expect(lead.split(/\s+/).length).toBeLessThanOrEqual(16);
+    expect(lead).not.toMatch(/multisig|MSIGUSD|Stellar|retry/i);
+  }
+  expect(SCENES[2]!.caption.split('\n')[1]).toMatch(/MSIGUSD/);
+  expect(html).toContain('<details id="scene-receipt" hidden>');
+});
