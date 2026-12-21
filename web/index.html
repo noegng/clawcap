@@ -5,16 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="A payroll bug paid Kofi twice. A 60-second pixel-art story shows how ClawCap caps clawback on Stellar testnet, with live proof at every step."
+      content="A payroll bug paid Kofi 100 twice by mistake. A 60-second pixel-art story shows how ClawCap caps each clawback case on Stellar testnet, so the correction cannot take pay he earned."
     />
-    <title>ClawCap — the payout that was paid twice</title>
+    <title>ClawCap — 100 paid by mistake, earned pay untouched</title>
   </head>
   <body data-view="story">
     <div id="story-view" class="story">
-      <h1 class="visually-hidden">ClawCap — Kofi’s payout, paid twice</h1>
+      <h1 class="visually-hidden">ClawCap — Kofi was paid 100 by mistake. Take it back without touching what he earned.</h1>
       <div class="comic" id="comic">
         <header class="story-bar">
-          <p class="story-brand">ClawCap <span>· the payout that was paid twice</span></p>
+          <p class="story-brand">ClawCap <span>· Kofi was paid 100 by mistake. Take it back without touching what he earned.</span></p>
           <div class="story-actions">
             <button type="button" class="story-sound" id="sound" aria-pressed="true" aria-label="Music and sound effects" title="Music and sound effects">♪ On</button>
             <a class="story-skip" href="#proof">Skip to proof →</a>
@@ -67,12 +67,13 @@
     <header class="masthead">
       <h1>
         <span class="brand">ClawCap</span> — Kofi earned <span class="num">400&nbsp;BONUSD</span>. A payroll
-        bug paid <span class="num">100</span> twice. Even two officers cannot take
-        <span class="num">101</span> — or his <span class="num">400</span>.
+        bug paid <span class="num">100</span> twice. On this case, even two officers cannot take
+        <span class="num">101</span>.
       </h1>
       <p class="lede">
         Support opens case #42 capped at 100. Finance + Compliance cosign recovery. The Classic issuer is
-        locked (<code>master_weight = 0</code>), so burning the duplicate can never touch earned wages.
+        locked (<code>master_weight = 0</code>), so every recovery goes through a case. The guarantee is per case:
+        a new case needs Support and both officers again, within a rolling limit of 200.
       </p>
       <p class="action-note">Live on Stellar testnet · read-only · no wallet, no keys.</p>
     </header>
@@ -87,11 +88,11 @@
 
         <div class="split" aria-live="polite">
           <div class="split-track" aria-hidden="true">
-            <div class="seg earned">400 earned · protected</div>
+            <div class="seg earned">400 earned · outside this case</div>
             <div class="seg dup"><div class="dup-fill" id="dup-fill"></div><span>100 duplicate</span></div>
           </div>
           <div class="split-legend">
-            <span>Earned wages: outside every case</span>
+            <span>Earned wages: outside case #42</span>
             <span class="mono" id="cap-figure">— / 100 recovered</span>
           </div>
           <p class="cap-foot mono" id="cap-foot">Reading case #42…</p>

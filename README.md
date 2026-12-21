@@ -1,8 +1,8 @@
-# ClawCap · The payout that was paid twice
+# ClawCap · Take back the 100 paid by mistake, not the pay Kofi earned
 
-Kofi finishes his night shift with 400 in delivery pay. Then his last payout lands a second time. His wallet now shows 500.
+Kofi earned 400 in delivery pay. A payroll retry bug paid his last 100 a second time **by mistake**, so his wallet shows 500.
 
-The platform needs to take back the extra 100. You’re at the controls. Can you take even one coin that Kofi earned?
+The platform has to take back that extra 100. The risk is a correction that also reaches pay he earned: on Stellar, clawback has no amount limit, and even a 2-of-2 multisig signs 101 as readily as 100. ClawCap opens one capped case per mistake. The guarantee is **per case**: this case can recover 100 and not one unit more.
 
 **[Play Kofi’s story →](https://noegng.github.io/clawcap/)** · 60 seconds · No wallet required
 
@@ -54,6 +54,20 @@ Kofi is fictional. **All seven transactions below were signed and recorded on St
 
 [Contract on Stellar Expert](https://stellar.expert/explorer/testnet/contract/CA5M4QKCG4PETEIHOQKBITO7DPGCEHAUQZ3FVIXRYTZ3EMW3D657HJCH) · [Deployment details](deployments/testnet.json) · [Transaction hashes and balances](deployments/testnet-proof.json)
 
+## Plain 2-of-2 multisig vs ClawCap
+
+Does a multisig not already protect Kofi? It controls **who** signs, not **how much**. We reproduced it on a disposable testnet asset, `MSIGUSD`, whose issuer has its master key disabled and two signers of weight 1 with every threshold at 2.
+
+| Same request: take 101 on a 100 mistake | Result | Evidence |
+|---|---|---|
+| Plain 2-of-2, one signature | Refused `tx_bad_auth` · 500 remains | Never reaches a ledger; the issuer’s [thresholds and signers](https://horizon-testnet.stellar.org/accounts/GDAVSHFK2E5PAYPVSOCJZFJBMUFIFTF74ZE4RCEKMSOKA24DVAXW3SNS) show why |
+| Plain 2-of-2, both signatures | **Succeeded · 500 → 399** | [`9597b1c0…29c2d7`](https://stellar.expert/explorer/testnet/tx/9597b1c02507a8d5bba0e596ebcb8f19a133cde6e390fc35e696c7eebf29c2d7) |
+| ClawCap, both officers, case capped at 100 | Refused `Error(Contract, #11)` · 500 remains | [`d104ea21…f9384e`](https://stellar.expert/explorer/testnet/tx/d104ea219e827d95c43c0add4b72f36ebc2161ff036acdc5f3963ec39ef9384e) |
+
+Check it without keys: `pnpm verify:multisig` reads [the recorded comparison](deployments/multisig-comparison.json) and confirms the 2-of-2 configuration, the 101 clawback and its two signatures, the live 399 balance and the failed ClawCap transaction on Horizon. To record a fresh comparison on new disposable testnet accounts, run `pnpm compare:multisig`. Its Horizon URL and network passphrase are fixed to testnet; it keeps the generated keys in memory and never prints or writes them.
+
+**Limits.** The single-signature refusal happens before ledger inclusion, so it has no transaction hash; the on-chain thresholds are the durable proof. ClawCap’s 101 refusal was recorded on its own BONUSD asset, not on `MSIGUSD`. The comparison shows the rule each design enforces, not a side-by-side on one asset.
+
 ## How to run
 
 With Node.js 22.12+ and pnpm, run the seven verification checks without a wallet, secrets or environment variables.
@@ -70,6 +84,7 @@ The [verifier](scripts/verify-demo.ts) checks the public files for secrets, read
 | Task | Command |
 |---|---|
 | Start the comic locally | `pnpm --dir web install && pnpm web:dev` |
+| Check the plain multisig comparison | `pnpm verify:multisig` |
 | Run TypeScript tests | `pnpm test` |
 | Run contract tests | `cargo test` |
 

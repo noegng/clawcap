@@ -78,7 +78,7 @@ export const SCENES: readonly SceneInfo[] = [
   {
     title: 'The glitch',
     caption:
-      'A retry bug in the payroll script sends his last payout twice. The pink coin was never his: the platform has to take it back.',
+      'A retry bug pays his last 100 a second time. That pink coin is a mistake and has to go back. The risk: a careless correction also takes pay Kofi earned.',
     objective: 'CHECK PAYOUT',
     cues: [[0.3, 'glitch'], [1.2, 'coin']],
     alt: 'A glitching notice says the payout arrived twice. Kofi’s wallet hologram shows four gold coins and one pink coin labelled “not his”.',
@@ -102,7 +102,7 @@ export const SCENES: readonly SceneInfo[] = [
   {
     title: 'The right way',
     caption:
-      'Finance and Compliance each turn a key: two signatures out of two. The claw takes exactly the duplicate, and it is burned. Kofi keeps every coin he earned.',
+      'Finance and Compliance each turn a key: two signatures out of two. The claw takes exactly the duplicate, and it is burned. The case had no room for a single coin Kofi earned.',
     objective: 'RECOVER THE DUPLICATE',
     cues: [[0.9, 'key'], [1.8, 'key'], [2, 'whoosh'], [3.3, 'grab'], [4.3, 'burn'], [5.1, 'win']],
     alt: 'Two officers turn their keys and the limiter turns green. The claw lifts only the pink coin, which dissolves into pixels.',
@@ -120,7 +120,7 @@ export const SCENES: readonly SceneInfo[] = [
   {
     title: 'Ride on',
     caption:
-      'Kofi rides on with every coin he earned. ClawCap lets a clawback fix a mistake, never make a new one. Everything in this story is checkable on Stellar testnet.',
+      'Kofi rides on. This case took back the 100 paid by mistake and could not take one coin more. ClawCap caps each case; it does not judge whether a case is fair, and a new one needs Support and both officers again. Everything here is checkable on Stellar testnet.',
     objective: 'RIDE ON',
     cues: [[1.2, 'win']],
     alt: 'Kofi rides off to the right. The title ClawCap glows above the street.',
