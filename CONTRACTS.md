@@ -1,6 +1,4 @@
-# ClawCap — Frozen Contract & Interface Specification
-
-> Frozen at M0 before parallel agent delegation. Any change to a signature, error code, or JSON schema requires updating this file and tests on both sides in the same commit.
+# ClawCap · Soroban contract and deployment records
 
 ## 1. Soroban Contract: `clawcap` (`contracts/clawcap`)
 
@@ -105,7 +103,7 @@ pub struct Case {
 ```
 *(Amounts in stroops: 1 BONUSD = 10_000_000 stroops; 100 BONUSD = 1_000_000_000 stroops; 500 BONUSD = 5_000_000_000 stroops.)*
 
-### `deployments/testnet-proof.json` (public, verifiable by judge)
+### `deployments/testnet-proof.json` (public testnet records)
 ```json
 {
   "caseIdHex": "...",
