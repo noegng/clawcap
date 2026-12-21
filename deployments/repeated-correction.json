@@ -1,0 +1,18 @@
+{
+  "network": "Test SDF Network ; September 2015",
+  "asset": "MSIGUSD",
+  "issuer": "GBA2RZWYMZQHYZJMZOIXOBZ6XYXBHLQ3G7SUJ644YUN7RQCEGA74JWGN",
+  "holder": "GD42C2SA43ERNY67KXBFGGNEO7SZ2R5JCV4PAAAWFR3LD4YCT2LBPHTY",
+  "receipts": [
+    {
+      "hash": "45a984563a4c25e6722bb5bdc6149b0955c508ddc7ff0ee5fdfe23813cbbd997",
+      "ledger": 6371464,
+      "balance": 400
+    },
+    {
+      "hash": "60f7467b853317736de03b9dfc46aa7b511802871d80d8f83d9efcf227ec8f70",
+      "ledger": 6371465,
+      "balance": 300
+    }
+  ]
+}

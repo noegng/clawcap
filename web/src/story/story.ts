@@ -1,7 +1,8 @@
+import repeat from '../../../deployments/repeated-correction.json';
 // The comic's controller: navigation, the live proof stamps, and the three attacks of "Your turn".
 // Every stamp comes from testnet: a live read (Horizon or Soroban RPC simulation) or a recorded tx hash.
 import { checkIssuerLocked, EXCEEDS_CASE_CAP_ERROR_CODE } from '../../../scripts/lib/verify-core';
-import { describeRejection, DRAIN_STROOPS, OVER_CAP_STROOPS, REPLAY_STROOPS } from '../checks';
+import { describeRejection, DRAIN_STROOPS, OVER_CAP_STROOPS } from '../checks';
 import {
   buildSceneTwoWitnessFacts,
   buildStoryWitnessFacts,
@@ -35,14 +36,14 @@ interface Stamp {
 const ATTACK_STROOPS: Record<AttackKind, bigint> = {
   drain: DRAIN_STROOPS,
   typo: OVER_CAP_STROOPS,
-  replay: REPLAY_STROOPS,
+  replay: 1_000_000_000n,
 };
 
 /** What `pnpm verify` recorded at setup, shown when the RPC cannot answer. Never a fake success. */
 const RECORDED_FALLBACK: Record<AttackKind, string> = {
   drain: `At setup, the full withdrawal failed with ${proof.reject101Error}.`,
   typo: `Recorded at setup: the same over-cap attempt failed with ${proof.reject101Error}.`,
-  replay: `Recorded at setup: the replay failed with ${proof.rejectReplay1Error}.`,
+  replay: `No live result for the second 100. See the first recovery on Stellar.`,
 };
 
 const short = (value: string): string => `${value.slice(0, 6)}…${value.slice(-4)}`;
@@ -99,12 +100,12 @@ async function issuerStamp(): Promise<Stamp> {
 
 const LIVE_STAMPS: Partial<Record<number, { pending: Stamp; load: () => Promise<Stamp> }>> = {
   2: (() => {
-    const hash = multisigComparison.twoSignatures.txHash;
+    const hash = repeat.receipts[1]!.hash;
     const base = {
       tone: 'bad' as const,
       kicker: `Without ClawCap · 2/2 ${multisigComparison.assetCode}`,
-      title: '101 went through',
-      detail: `Separate 2-of-2 multisig witness (${multisigComparison.assetCode}): 1 sig ${multisigComparison.oneSignature.result}, 2 sigs took 101 (500 → 399) · tx ${short(hash)}`,
+      title: 'Second 100 taken',
+      detail: `Separate 2-of-2 multisig witness (${multisigComparison.assetCode}): two separately signed withdrawals of 100 (500 → 400 → 300) · tx ${short(hash)}`,
     };
     return {
       pending: { ...base, meta: 'Checking Horizon…', href: explorer.tx(hash) },
@@ -159,7 +160,7 @@ function attackStamp(kind: AttackKind, result: Awaited<ReturnType<typeof simulat
       title: expected ? 'Blocked' : 'Refused',
       detail: describeRejection(result),
       meta: expected ? meta : `${meta} · expected #11`,
-      href: explorer.tx(proof.failedTransactions[kind]),
+      href: kind === 'replay' ? '#proof' : explorer.tx(proof.failedTransactions[kind]),
     },
   };
 }
@@ -336,7 +337,14 @@ export function mountStory(onCue: (cue: Cue) => void = () => {}): Story {
     attackSeq += 1;
     stampShown = false;
     showStamp(null, '');
-    renderWitness(scene === 2 ? buildSceneTwoWitnessFacts(multisigComparison) : null);
+    renderWitness(scene === 2 ? [
+      ...repeat.receipts.map(({hash, balance}, i): StoryWitnessFact => ({
+        tone: i ? 'bad' : 'neutral', badge: 'Signed twice',
+        detail: `Withdrawal ${i + 1} · 100 taken · ${balance} left`,
+        link: {href: explorer.tx(hash), label: 'Receipt ↗'},
+      })),
+      ...buildSceneTwoWitnessFacts(multisigComparison),
+    ] : null);
     const info = SCENES[scene]!;
     step.textContent = `${scene + 1} / ${SCENES.length}`;
     title.textContent = info.title;
@@ -394,7 +402,10 @@ export function mountStory(onCue: (cue: Cue) => void = () => {}): Story {
         ? `RPC unreachable (${result.message})`
         : `${describeRejection(result)} · ledger ${result.latestLedger} · ${result.latencyMs} ms`;
     renderWitness(
-      buildStoryWitnessFacts(kind, multisigComparison, {
+      kind === 'replay' ? [{
+        tone: outcome === 'blocked' ? 'neutral' : 'bad', badge: 'Second 100 · simulation',
+        detail: simSummary,
+      }] : buildStoryWitnessFacts(kind, multisigComparison, {
         assetCode: deployment.assetCode,
         failedTxHash: proof.failedTransactions[kind],
         simSummary,

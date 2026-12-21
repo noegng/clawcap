@@ -238,7 +238,7 @@ async function runVerification(): Promise<void> {
   runButton.disabled = true;
   banner.hidden = true;
   const summary = el('audit-summary');
-  summary.textContent = 'Running 7 checks against testnet…';
+  summary.textContent = 'Reading testnet…';
   summary.className = 'panel-sub';
   for (const row of checkRows) {
     row.status.className = 'tag wait';
@@ -250,7 +250,7 @@ async function runVerification(): Promise<void> {
   const results: CheckOutcome[] = [];
   const msigResults: CheckOutcome[] = [];
   const msigSummary = el('msig-summary');
-  msigSummary.textContent = `Running ${MULTISIG_CHECK_NAMES.length} checks via Horizon…`;
+  msigSummary.textContent = `Reading testnet…`;
   msigSummary.className = 'mono panel-sub-inline';
   let caseNetworkError = false;
 
@@ -275,9 +275,9 @@ async function runVerification(): Promise<void> {
     results.some((r) => r.status === 'fail' && r.network) ||
     msigResults.some((r) => r.status === 'fail' && r.network) ||
     caseNetworkError;
-  summary.textContent = `${passed}/${CHECK_NAMES.length} checks passed · ${new Date().toISOString().slice(11, 19)} UTC`;
+  summary.textContent = passed === CHECK_NAMES.length ? 'Recovery and issuer policy verified' : 'Review the recovery evidence';
   summary.className = `panel-sub ${passed === CHECK_NAMES.length ? 'ok' : 'bad'}`;
-  msigSummary.textContent = `${msigPassed}/${MULTISIG_CHECK_NAMES.length} checks passed · pnpm verify:multisig`;
+  msigSummary.textContent = msigPassed === MULTISIG_CHECK_NAMES.length ? 'Signatures and balance verified' : 'Review the multisig evidence';
   msigSummary.className = `mono panel-sub-inline ${msigPassed === MULTISIG_CHECK_NAMES.length ? 'ok' : 'bad'}`;
 
   if (networkFailures) {
@@ -298,6 +298,7 @@ const simError = el('sim-error');
 const simButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.sim button'));
 
 const ATTACKS = {
+  repeat: { label: 'Second 100', stroops: 1_000_000_000n },
   drain: { label: 'Drain all 500', stroops: DRAIN_STROOPS },
   typo: { label: '101 (1% typo)', stroops: OVER_CAP_STROOPS },
   replay: { label: '+1 replay', stroops: REPLAY_STROOPS },

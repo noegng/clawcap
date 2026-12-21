@@ -1,3 +1,4 @@
+import { checkTwoOfTwoIssuer } from './lib/multisig-core.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -186,27 +187,53 @@ async function main(): Promise<void> {
     }),
   );
 
-  // 6. Read-only simulation: execute_clawback(caseId, 1 BONUSD) replay -> Error(Contract, #11)
-  checks.push(
-    await runCheck('Simulation execute_clawback(+1 BONUSD replay) fails with Error(Contract, #11)', async () => {
-      const sim = await simulateReadOnly(
-        rpcServer,
-        deployment.executorAPublicKey,
-        clawcap.call(
-          'execute_clawback',
-          nativeToScVal(caseIdBytes, { type: 'bytes' }),
-          nativeToScVal(REPLAY_STROOPS, { type: 'i128' }),
-        ),
-      );
-      if (!hasContractErrorCode(sim, EXCEEDS_CASE_CAP_ERROR_CODE)) {
-        const found = extractContractErrorCode(sim);
-        throw new Error(
-          `Expected Error(Contract, #11), got code=${String(found)} raw=${'error' in sim ? sim.error : 'success'}`,
+  for (const amount of [1_000_000_000n, REPLAY_STROOPS]) {
+    checks.push(
+      await runCheck(`Repeat recovery of ${amount / 10_000_000n} BONUSD on the exhausted case`, async () => {
+        const sim = await simulateReadOnly(
+          rpcServer,
+          deployment.executorAPublicKey,
+          clawcap.call(
+            'execute_clawback',
+            nativeToScVal(caseIdBytes, { type: 'bytes' }),
+            nativeToScVal(amount, { type: 'i128' }),
+          ),
         );
+        if (!hasContractErrorCode(sim, EXCEEDS_CASE_CAP_ERROR_CODE)) {
+          const found = extractContractErrorCode(sim);
+          throw new Error(
+            `Expected Error(Contract, #11), got code=${String(found)} raw=${'error' in sim ? sim.error : 'success'}`,
+          );
+        }
+        return 'Rejected with Error(Contract, #11) [ExceedsCaseCap]';
+      }),
+    );
+
+  }
+
+  checks.push(await runCheck('Two separately signed corrections of 100 on the comparison issuer', async () => {
+    const record = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'deployments/repeated-correction.json'), 'utf8'));
+    const account = await horizon.loadAccount(record.issuer);
+    if (!checkTwoOfTwoIssuer(account as unknown as HorizonAccountLike).valid) throw new Error('Issuer thresholds changed');
+    const hashes = new Set<string>();
+    for (const {hash} of record.receipts) {
+      const tx = await horizon.transactions().transaction(hash).call();
+      const {records} = await horizon.operations().forTransaction(hash).call();
+      const op = records[0];
+      if (!tx.successful || tx.signatures.length !== 2 || tx.source_account !== record.issuer ||
+          records.length !== 1 || op?.type !== 'clawback' || op.from !== record.holder ||
+          op.asset_issuer !== record.issuer || op.asset_code !== 'MSIGUSD' || op.amount !== '100.0000000') {
+        throw new Error('Unexpected correction ' + hash);
       }
-      return 'Rejected with Error(Contract, #11) [ExceedsCaseCap]';
-    }),
-  );
+      hashes.add(hash);
+    }
+    const holder = await horizon.loadAccount(record.holder);
+    if (hashes.size !== 2 || record.receipts.length !== 2 ||
+      getAssetBalanceStroops(holder as unknown as HorizonAccountLike, 'MSIGUSD', record.issuer) !== 3_000_000_000n) {
+      throw new Error('Expected two corrections and 300 remaining');
+    }
+    return '500 → 400 → 300 MSIGUSD';
+  }));
 
   // 7. Side-by-side baseline: standard issuer WITHOUT ClawCap allowed 101 UNCAPUSD (500 -> 399)
   checks.push(

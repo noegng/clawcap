@@ -84,18 +84,18 @@ export const SCENES: readonly SceneInfo[] = [
     alt: 'A glitching notice says the payout arrived twice. Kofi’s wallet hologram shows four gold coins and one pink coin labelled “not his”.',
   },
   {
-    title: 'One dollar too far',
+    title: 'The second correction',
     caption:
-      'The company meant to take back 100. It took 101. That last dollar was Kofi’s.\nEven a 2-of-2 multisig approved 101 on MSIGUSD.',
+      'Payroll takes back 100 twice. That’s 200 gone. Kofi has just 300 left.\nBoth withdrawals had two signatures. A separate 2-of-2 multisig trial also allowed 101 MSIGUSD.',
     objective: 'WATCH THE CLAW',
-    cues: [[0.4, 'whoosh'], [1.8, 'grab']],
-    alt: 'A robotic claw drops from the platform tower and lifts the pink coin together with one of Kofi’s gold coins. Kofi looks shocked.',
-    stampAt: 2.6,
+    cues: [[0.1, 'whoosh'], [1.55, 'grab'], [2.5, 'whoosh'], [3.95, 'grab']],
+    alt: 'A robotic claw drops from the platform tower and takes the pink coin, then returns for one of Kofi’s gold coins. Kofi looks shocked.',
+    stampAt: 4.4,
   },
   {
     title: 'Your turn',
     caption:
-      'Rewind. Now the claw runs through ClawCap on BONUSD: one case capped at the 100 mistake, usable once. Try to take more—each button runs a read-only testnet simulation; nothing is signed.',
+      'Rewind. ClawCap capped this case at 100 BONUSD. It’s already been collected. Try again in a read-only simulation. Nothing is signed.',
     objective: 'TRY TO TAKE MORE',
     alt: 'The claw now wears a ClawCap limiter. A cyan shield covers Kofi’s gold coins; a dashed case marks the pink coin.',
   },
@@ -120,7 +120,7 @@ export const SCENES: readonly SceneInfo[] = [
   {
     title: 'Ride on',
     caption:
-      'Kofi rides home with the 400 he earned intact. On this case, ClawCap took back the 100 paid by mistake and refused even 1 coin more. The guarantee is per case: another requires Support and both officers again, within a rolling limit. Verify every proof on Stellar testnet.',
+      'Kofi rides home with the 400 he earned intact. On this case, ClawCap took back the 100 paid by mistake and blocked a second 100. The limit applies per case.',
     objective: 'RIDE ON',
     cues: [[1.2, 'win']],
     alt: 'Kofi rides off to the right. The title ClawCap glows above the street.',
@@ -274,19 +274,19 @@ function glitch(ctx: Ctx, layer: Layer, overlay: (() => void)[], t: number, time
 }
 
 function usual(ctx: Ctx, layer: Layer, overlay: (() => void)[], t: number): void {
-  const grabbed = t >= 2.1;
-  layer.coins = grabbed ? [...EARNED.slice(0, 3), null, null] : PAYOUT;
+  const second = t >= 2.4;
+  const phase = second ? t - 2.4 : t;
+  const grabbed = phase >= 1.55;
+  const lost = t >= 3.95;
+  layer.coins = lost ? [...EARNED.slice(0, 3), null, null] : t >= 1.55 ? KEPT : PAYOUT;
   layer.hudCoins = layer.coins;
-  layer.lost = grabbed ? 4 : 0;
-  layer.mood = grabbed ? 'shocked' : 'calm';
-  const target = (coinCenter(3) + coinCenter(4)) / 2;
-  let pose = toward(REST, { x: target, y: 120, open: 1.2 }, easeInOut(seg(t, 0.4, 1.2)));
-  pose = toward(pose, { y: SLOT_Y + 3, open: 2 }, easeInOut(seg(t, 1.2, 1.8)));
-  pose = toward(pose, { open: 1.1 }, seg(t, 1.8, 2.1));
-  if (grabbed) pose = { ...toward(pose, { x: REST.x, y: REST.y }, easeInOut(seg(t, 2.1, 3))), carry: ['gold', 'dup'] };
+  layer.lost = lost ? 4 : 0;
+  layer.mood = lost ? 'shocked' : 'calm';
+  let pose = toward(REST, { x: coinCenter(second ? 3 : 4), y: SLOT_Y + 3, open: 1 }, easeInOut(seg(phase, 0.1, 1.3)));
+  if (grabbed) pose = { ...toward(pose, REST, easeInOut(seg(phase, 1.55, 2.35))), carry: [second ? 'gold' : 'dup'] };
   layer.claw = pose;
   overlay.push(() => {
-    if (t > 0.4) drawLabel(ctx, 'NO LIMIT', pose.x, pose.y - 34, P.red);
+    if (t > 0.4) drawLabel(ctx, second ? 'ANOTHER 100' : 'TAKE 100', pose.x, pose.y - 34, P.red);
   });
 }
 

@@ -1,22 +1,29 @@
-# ClawCap · Take back the 100 paid by mistake, not the pay Kofi earned
+# ClawCap · The correction happened twice
 
-Kofi rode four hours in the rain and earned 400 in delivery pay. A payroll retry bug paid his last 100 a second time **by mistake**, so his wallet shows 500.
+Kofi earned 400 delivering orders. Payroll sent him an extra 100 by mistake. Two people approved the correction. Then they approved it again.
 
-The platform has to take back that extra 100 without touching the wages he worked for. On Stellar, native clawback has no amount limit—and even a 2-of-2 multisig signs 101 as readily as 100. ClawCap opens one capped case per mistake. The guarantee is **per case**: this case can recover 100 and not one unit more.
+**Should a second approval cost Kofi a quarter of his pay?** ClawCap lets Stellar issuers set a cumulative recovery limit **per case**.
 
-**[Play Kofi’s 60-second story →](https://noegng.github.io/clawcap/)** · **[Open live `#proof` verifier →](https://noegng.github.io/clawcap/#proof)** · No wallet required
+**[Play Kofi’s 60-second story →](https://noegng.github.io/clawcap/)** · No wallet required
 
 ---
 
+## Why two signatures aren’t enough
+
+A payroll platform that issues its own Stellar asset can require two people to sign each withdrawal. Both can still approve the same correction twice.
+
+| Starting balance 500 | First correction | Second request | Balance |
+|---|---|---|---|
+| Two signatures on each transaction | [100 removed](https://stellar.expert/explorer/testnet/tx/45a984563a4c25e6722bb5bdc6149b0955c508ddc7ff0ee5fdfe23813cbbd997) | [Another 100 removed](https://stellar.expert/explorer/testnet/tx/60f7467b853317736de03b9dfc46aa7b511802871d80d8f83d9efcf227ec8f70) | **300** |
+| ClawCap · case #42, cap 100 | [100 removed](https://stellar.expert/explorer/testnet/tx/bdefb89352c3143686828b4247bd47129983d35f5316921d8c96ed7f3b1ad4cf) | 100 refused in simulation | **400** |
+
+Choose **Take 100 again**. The comic simulates a fresh request on the exhausted case. The two withdrawals above are distinct signed transactions on a separate testnet asset. No wallet action is required.
+
 ## How it works
 
-On Stellar, an issuer can use a **clawback** to remove tokens from a holder’s balance. A multisignature account decides who must approve that action. Even if everyone signs, a typo can still turn a correction of 100 into a withdrawal of 101.
-
-ClawCap gives the issuer a way to enforce a limit on each correction.
-
-1. **Support opens a case** for Kofi’s account with a cap of 100 and an expiry ledger. Support cannot execute the recovery.
-2. **Finance and Compliance both sign.** Neither officer can open a case. The contract checks their authorizations and adds the requested amount to the total already recovered.
-3. **The contract enforces the cap.** A request for 101 fails. A request for 100 succeeds and burns the duplicate tokens. Running the script again for even one more unit fails because the case has no allowance left.
+1. **Support** checks the payroll records and opens a case for an account, amount and expiry. The contract knows the case ID. Support must detect duplicate reports of the same incident.
+2. **Finance and Compliance** authorize each recovery. Neither can open a case.
+3. **ClawCap** adds the request to prior recoveries. It burns the approved amount from the current balance only if the total stays within the cap. Even two requests of 60 would exceed a cap of 100.
 
 ```mermaid
 flowchart LR
@@ -32,7 +39,13 @@ The [setup script](scripts/setup-and-demo.ts) makes ClawCap the administrator of
 
 The deployed policy also limits the sum of case caps opened for one account to 200 BONUSD in any rolling window of 17,280 ledgers. Opening a case consumes that allowance even if the officers never execute it. See the [contract interface and error codes](CONTRACTS.md).
 
-## Testnet evidence
+## Verify on Stellar
+
+The [repeated correction receipts](deployments/repeated-correction.json) identify the comparison issuer and both transactions. The verifier checks the signatures, amounts, recipient account and remaining balance. The comparison below uses separate issuers for the single-request boundary cases.
+
+<details>
+<summary>Transaction history, issuer lock and individual amount checks</summary>
+
 
 **All seven transactions below were signed and recorded on Stellar testnet**, including the failed attempts. The first row uses a separate token to show what happens without ClawCap. The remaining rows use BONUSD.
 
@@ -56,7 +69,7 @@ The deployed policy also limits the sum of case caps opened for one account to 2
 
 ## Plain 2-of-2 multisig vs ClawCap
 
-Does a multisig not already protect Kofi? It controls **who** signs, not **how much**. We reproduced it on a disposable testnet asset, `MSIGUSD`, whose issuer has its master key disabled and two signers of weight 1 with every threshold at 2.
+We also tested a single request of 101 on a disposable testnet asset, `MSIGUSD`, whose issuer has its master key disabled and two signers of weight 1 with every threshold at 2.
 
 | Same request: take 101 on a 100 mistake | Result | Evidence |
 |---|---|---|
@@ -66,11 +79,13 @@ Does a multisig not already protect Kofi? It controls **who** signs, not **how m
 
 Check it without keys: `pnpm verify:multisig` reads [the recorded comparison](deployments/multisig-comparison.json) and confirms the 2-of-2 configuration, the 101 clawback and its two signatures, the live 399 balance and the failed ClawCap transaction on Horizon. To record a fresh comparison on new disposable testnet accounts, run `pnpm compare:multisig`. Its Horizon URL and network passphrase are fixed to testnet; it keeps the generated keys in memory and never prints or writes them.
 
-**Reading the comparison.** The single-signature refusal happens before ledger inclusion, so it has no transaction hash; the on-chain thresholds are the durable proof. ClawCap’s 101 refusal was recorded on its own `BONUSD` asset (pre-recovery), not on `MSIGUSD` or `UNCAPUSD`. Both the [60-second comic](https://noegng.github.io/clawcap/) and the [browser `#proof` view](https://noegng.github.io/clawcap/#proof) display and live-check this `MSIGUSD` 2-of-2 comparison alongside the read-only `BONUSD` RPC simulations, keeping assets, recorded states, and simulations distinct.
+**Reading the comparison.** The single-signature refusal happens before ledger inclusion, so it has no transaction hash; the on-chain thresholds are the durable proof. ClawCap’s 101 refusal was recorded on its own `BONUSD` asset (pre-recovery), not on `MSIGUSD` or `UNCAPUSD`. The live simulations use the case after the first recovery.
+
+</details>
 
 ## How to run
 
-With Node.js 22.12+ and pnpm, run the seven verification checks without a wallet, secrets or environment variables.
+With Node.js 22.12+ and pnpm, verify the two withdrawals and the capped recovery without a wallet, secrets or environment variables.
 
 ```bash
 git clone https://github.com/noegng/clawcap.git
@@ -79,7 +94,7 @@ pnpm install --frozen-lockfile
 pnpm verify
 ```
 
-The [verifier](scripts/verify-demo.ts) checks the public files for secrets, reads the issuer lock and asset administrator, confirms Kofi’s recovery and balance, simulates the 101 and +1 attempts, and compares the plain issuer’s result.
+The [verifier](scripts/verify-demo.ts) checks the public files for secrets, reads the issuer lock and asset administrator, confirms Kofi’s recovery and balance, simulates another 100 and boundary amounts, and compares the plain issuer’s result.
 
 | Task | Command |
 |---|---|

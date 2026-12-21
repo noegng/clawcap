@@ -64,6 +64,7 @@ async function submit(horizon: Horizon.Server, source: string, ops: xdr.Operatio
 }
 
 async function main(): Promise<void> {
+  const repeat = process.argv.includes('--repeat');
   const horizon = new Horizon.Server(HORIZON_URL);
   const clawcapProof = JSON.parse(
     await fs.readFile(path.join(REPO_ROOT, 'deployments/testnet-proof.json'), 'utf8'),
@@ -103,6 +104,20 @@ async function main(): Promise<void> {
   const config = checkTwoOfTwoIssuer((await horizon.loadAccount(issuer.publicKey())) as unknown as HorizonAccountLike);
   if (!config.valid) throw new Error(`Issuer is not a 2-of-2: ${config.reason}`);
   console.log('[multisig] issuer is 2-of-2 (master 0, signers 1 + 1, thresholds 2)');
+
+  if (repeat) {
+    const receipts = [];
+    for (const expected of [400, 300]) {
+      const tx = await submit(horizon, issuer.publicKey(), [
+        Operation.clawback({ asset, from: holder.publicKey(), amount: '100' }),
+      ], [signerA, signerB]);
+      if (await balance() !== BigInt(expected) * 10_000_000n) throw new Error('Unexpected balance');
+      receipts.push({ hash: tx.hash, ledger: tx.ledger, balance: expected });
+    }
+    const record = { network: Networks.TESTNET, asset: ASSET_CODE, issuer: issuer.publicKey(), holder: holder.publicKey(), receipts };
+    await fs.writeFile(path.join(REPO_ROOT, 'deployments/repeated-correction.json'), JSON.stringify(record, null, 2) + '\n');
+    return;
+  }
 
   const clawback101 = [Operation.clawback({ asset, from: holder.publicKey(), amount: REQUESTED })];
 

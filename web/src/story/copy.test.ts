@@ -123,3 +123,11 @@ it('opens with three short beats and keeps the multisig explanation optional', (
   expect(SCENES[2]!.caption.split('\n')[1]).toMatch(/MSIGUSD/);
   expect(html).toContain('<details id="scene-receipt" hidden>');
 });
+
+it('shows two corrections of 100 and the resulting loss before the technical detail', () => {
+  const panel = SCENES[2]!.caption.split('\n')[0]!;
+  expect(panel).toMatch(/twice/);
+  expect(panel).toContain('200');
+  expect(panel).toContain('300');
+  expect(panel).not.toContain('101');
+});
