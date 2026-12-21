@@ -1,0 +1,28 @@
+{
+  "network": "testnet",
+  "assetCode": "MSIGUSD",
+  "issuerPublicKey": "GDAVSHFK2E5PAYPVSOCJZFJBMUFIFTF74ZE4RCEKMSOKA24DVAXW3SNS",
+  "signerPublicKeys": [
+    "GC3TU6IOLPHZI7NDEJ4TZZF2M2MKCP3Q34BIMJIITVGNZGAIJQMN74LD",
+    "GAINMBUGT34X5LA6PHRXNIX5IJBMMLSCBJQ6WSMN5YD4TAKB3VRRBIAV"
+  ],
+  "holderPublicKey": "GCD56B76AFSRNCAC7XESQZBI7ZK26B6RIFLZFLRLZRCK3GLH3KMUAMHF",
+  "caseCapStroops": "1000000000",
+  "requestedStroops": "1010000000",
+  "balanceBeforeStroops": "5000000000",
+  "oneSignature": {
+    "result": "tx_bad_auth",
+    "balanceAfterStroops": "5000000000"
+  },
+  "twoSignatures": {
+    "txHash": "9597b1c02507a8d5bba0e596ebcb8f19a133cde6e390fc35e696c7eebf29c2d7",
+    "ledger": 6369282,
+    "signatureCount": 2,
+    "balanceAfterStroops": "3990000000"
+  },
+  "clawcapReference": {
+    "failedTxHash": "d104ea219e827d95c43c0add4b72f36ebc2161ff036acdc5f3963ec39ef9384e",
+    "error": "Error(Contract, #11)"
+  },
+  "recordedAt": "2026-12-21T16:21:08.213Z"
+}

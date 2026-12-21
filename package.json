@@ -9,7 +9,9 @@
     "demo:setup": "tsx scripts/setup-and-demo.ts",
     "verify": "tsx scripts/verify-demo.ts",
     "web:dev": "pnpm --dir web dev",
-    "web:build": "pnpm --dir web build"
+    "web:build": "pnpm --dir web build",
+    "compare:multisig": "tsx scripts/multisig-comparison.ts",
+    "verify:multisig": "tsx scripts/verify-multisig.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^17.5.0"
