@@ -34,7 +34,7 @@ The deployed policy also limits the sum of case caps opened for one account to 2
 
 ## Testnet evidence
 
-Kofi is fictional. **All seven transactions below were signed and recorded on Stellar testnet**, including the failed attempts. The first row uses a separate token to show what happens without ClawCap. The remaining rows use BONUSD.
+**All seven transactions below were signed and recorded on Stellar testnet**, including the failed attempts. The first row uses a separate token to show what happens without ClawCap. The remaining rows use BONUSD.
 
 | Action | Result | Stellar Expert |
 |---|---|---|
@@ -66,7 +66,7 @@ Does a multisig not already protect Kofi? It controls **who** signs, not **how m
 
 Check it without keys: `pnpm verify:multisig` reads [the recorded comparison](deployments/multisig-comparison.json) and confirms the 2-of-2 configuration, the 101 clawback and its two signatures, the live 399 balance and the failed ClawCap transaction on Horizon. To record a fresh comparison on new disposable testnet accounts, run `pnpm compare:multisig`. Its Horizon URL and network passphrase are fixed to testnet; it keeps the generated keys in memory and never prints or writes them.
 
-**Limits.** The single-signature refusal happens before ledger inclusion, so it has no transaction hash; the on-chain thresholds are the durable proof. ClawCap’s 101 refusal was recorded on its own BONUSD asset, not on `MSIGUSD`. The comparison shows the rule each design enforces, not a side-by-side on one asset.
+**Reading the comparison.** The single-signature refusal happens before ledger inclusion, so it has no transaction hash; the on-chain thresholds are the durable proof. ClawCap’s 101 refusal was recorded on its own BONUSD asset, not on `MSIGUSD`. The comparison shows the rule each design enforces, not a side-by-side on one asset.
 
 ## How to run
 
@@ -90,12 +90,13 @@ The [verifier](scripts/verify-demo.ts) checks the public files for secrets, read
 
 The case expires at ledger 6956810. Testnet resets can invalidate these records and RPC diagnostics expire. To create a fresh testnet deployment, build the release Wasm with `cargo build --target wasm32v1-none --release` and run `pnpm demo:setup`. This replaces the local deployment files.
 
-## Scope and limits
+## Next steps
 
-- A clawback burns tokens. It cannot refund a third party or recover tokens that have already left the account.
-- The contract enforces the amount approved for a case. It cannot tell whether a payroll error actually occurred. If all three roles collude, they can open additional cases within the rolling limit.
-- This prototype uses fixed supplies of two test assets with no monetary value. A production issuer would need separate policies for minting, freezing and exceptional orders.
-- [SDF’s Q3 2026 report](https://stellar.org/blog/foundation-news/q3-2026-the-rail-put-to-work) describes U.S. Bank testing freeze and clawback on Stellar. ClawCap has not been tested with a payroll team.
+- **Test a real payroll correction.** Ask a payroll team how it verifies a duplicate before opening a case. ClawCap enforces the approved amount. If all three roles cooperate, they can open additional cases within the rolling cap.
+- **Handle money already spent.** Add a repayment request for any shortfall. A clawback burns tokens still in the account and sends no funds to a third party.
+- **Separate issuer permissions.** Define independent policies for minting, freezing and exceptional orders. The demo uses fixed supplies of test tokens.
+
+[SDF’s Q3 2026 report](https://stellar.org/blog/foundation-news/q3-2026-the-rail-put-to-work) describes U.S. Bank testing freeze and clawback on Stellar.
 
 ## License
 

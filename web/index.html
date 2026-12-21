@@ -201,23 +201,10 @@
     </main>
 
     <section class="limits" aria-labelledby="limits-title">
-      <h2 id="limits-title">Honest limits</h2>
-      <p>
-        <strong>Burn, not refund.</strong> Clawback destroys the 100 duplicate units: it cancels a liability the
-        issuer never owed. Nobody is paid back, because nobody is owed.
-      </p>
-      <p>
-        <strong>Current balance only.</strong> If Kofi spent the duplicate first, those units are out of reach;
-        recovery becomes an ordinary payment request.
-      </p>
-      <p>
-        <strong>All three roles colluding</strong> can still open cases up to <code>max_window_cap</code> per
-        rolling window. The cap bounds the damage; it does not remove trust.
-      </p>
-      <p>
-        <strong>Testnet, fixed supply.</strong> BONUSD and UNCAPUSD have no value. No <code>mint</code> here; a
-        production issuer adds a separate minter role.
-      </p>
+      <h2 id="limits-title">Next steps</h2>
+      <p><strong>Check for duplicate cases.</strong> Flag repeat requests for the same payout. All three roles working together can open more cases within the rolling cap.</p>
+      <p><strong>Handle a shortfall.</strong> Add a repayment request if Kofi has spent the extra tokens. Clawback only burns tokens still in his account.</p>
+      <p><strong>Separate issuer permissions.</strong> Give minting its own approval process. The demo uses fixed supplies of test tokens.</p>
     </section>
 
     <footer class="foot">
