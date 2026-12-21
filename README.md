@@ -21,7 +21,7 @@ Choose **Take 100 again**. The comic simulates a fresh request on the exhausted 
 
 ## How it works
 
-1. **Support** checks the payroll records and opens a case for an account, amount and expiry. The contract knows the case ID. Support must detect duplicate reports of the same incident.
+1. **Support** checks the payroll records and opens a case for an account, amount and expiry. The contract knows the case ID. Our [optional client example](examples/payment-reference/) flags two tickets for the same payment before signing. The deployed contract does not check payment references.
 2. **Finance and Compliance** authorize each recovery. Neither can open a case.
 3. **ClawCap** adds the request to prior recoveries. It burns the approved amount from the current balance only if the total stays within the cap. Even two requests of 60 would exceed a cap of 100.
 
