@@ -1,10 +1,10 @@
 # ClawCap · Take back the 100 paid by mistake, not the pay Kofi earned
 
-Kofi earned 400 in delivery pay. A payroll retry bug paid his last 100 a second time **by mistake**, so his wallet shows 500.
+Kofi rode four hours in the rain and earned 400 in delivery pay. A payroll retry bug paid his last 100 a second time **by mistake**, so his wallet shows 500.
 
-The platform has to take back that extra 100. The risk is a correction that also reaches pay he earned: on Stellar, clawback has no amount limit, and even a 2-of-2 multisig signs 101 as readily as 100. ClawCap opens one capped case per mistake. The guarantee is **per case**: this case can recover 100 and not one unit more.
+The platform has to take back that extra 100 without touching the wages he worked for. On Stellar, native clawback has no amount limit—and even a 2-of-2 multisig signs 101 as readily as 100. ClawCap opens one capped case per mistake. The guarantee is **per case**: this case can recover 100 and not one unit more.
 
-**[Play Kofi’s story →](https://noegng.github.io/clawcap/)** · 60 seconds · No wallet required
+**[Play Kofi’s 60-second story →](https://noegng.github.io/clawcap/)** · **[Open live `#proof` verifier →](https://noegng.github.io/clawcap/#proof)** · No wallet required
 
 ---
 
@@ -66,7 +66,7 @@ Does a multisig not already protect Kofi? It controls **who** signs, not **how m
 
 Check it without keys: `pnpm verify:multisig` reads [the recorded comparison](deployments/multisig-comparison.json) and confirms the 2-of-2 configuration, the 101 clawback and its two signatures, the live 399 balance and the failed ClawCap transaction on Horizon. To record a fresh comparison on new disposable testnet accounts, run `pnpm compare:multisig`. Its Horizon URL and network passphrase are fixed to testnet; it keeps the generated keys in memory and never prints or writes them.
 
-**Reading the comparison.** The single-signature refusal happens before ledger inclusion, so it has no transaction hash; the on-chain thresholds are the durable proof. ClawCap’s 101 refusal was recorded on its own BONUSD asset, not on `MSIGUSD`. The comparison shows the rule each design enforces, not a side-by-side on one asset.
+**Reading the comparison.** The single-signature refusal happens before ledger inclusion, so it has no transaction hash; the on-chain thresholds are the durable proof. ClawCap’s 101 refusal was recorded on its own `BONUSD` asset (pre-recovery), not on `MSIGUSD` or `UNCAPUSD`. Both the [60-second comic](https://noegng.github.io/clawcap/) and the [browser `#proof` view](https://noegng.github.io/clawcap/#proof) display and live-check this `MSIGUSD` 2-of-2 comparison alongside the read-only `BONUSD` RPC simulations, keeping assets, recorded states, and simulations distinct.
 
 ## How to run
 
