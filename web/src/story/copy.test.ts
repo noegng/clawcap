@@ -3,7 +3,7 @@
 // Run from the repository root with `pnpm test`.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { SCENES } from './scenes';
+import { ATTACK_SCENE, RECOVERY_SCENE, SCENES } from './scenes';
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
@@ -42,10 +42,37 @@ describe('comic hook', () => {
     expect(proof).toContain('101 taken');
   });
 
-  it('marks interactive tries as read-only simulations on BONUSD', () => {
-    expect(SCENES[3]!.caption).toMatch(/BONUSD/);
-    expect(SCENES[3]!.caption).toMatch(/read-only|simulation/i);
-    expect(SCENES[3]!.caption).toMatch(/nothing is signed/i);
+  it('shows ClawCap’s first authorized 100 recovery before inviting the repeat attempt', () => {
+    expect(RECOVERY_SCENE).toBe(3);
+    expect(ATTACK_SCENE).toBe(4);
+    const recovery = SCENES[RECOVERY_SCENE]!;
+    expect(recovery.title).toMatch(/right way/i);
+    expect(recovery.caption).toMatch(/100/);
+    expect(recovery.caption).toMatch(/2 of 2/i);
+    expect(recovery.caption).toMatch(/400/);
+    expect(recovery.caption).not.toMatch(OVERCLAIM);
+    expect(recovery.stampAt).toBeDefined();
+  });
+
+  it('marks interactive tries as read-only simulations on BONUSD after case #42 is exhausted at 400', () => {
+    const yourTurn = SCENES[ATTACK_SCENE]!;
+    expect(yourTurn.title).toMatch(/your turn/i);
+    expect(yourTurn.caption).toMatch(/400/);
+    expect(yourTurn.caption).toMatch(/spent|exhausted|already/i);
+    expect(yourTurn.caption).toMatch(/BONUSD/);
+    expect(yourTurn.caption).toMatch(/read-only|simulation/i);
+    expect(yourTurn.caption).toMatch(/nothing is signed/i);
+    expect(yourTurn.alt).not.toMatch(/pink coin/i);
+    expect(yourTurn.alt).toMatch(/four gold coins/i);
+    expect(yourTurn.alt).toMatch(/empty|exhausted|spent/i);
+  });
+
+  it('keeps every mention of 101 out of the comic narrative', () => {
+    const storyHtml = html.slice(0, html.indexOf('id="proof-view"'));
+    expect(storyHtml).not.toMatch(/\b101\b/);
+    for (const s of SCENES) {
+      expect(`${s.title} ${s.caption} ${s.objective} ${s.alt}`).not.toMatch(/\b101\b/);
+    }
   });
 
   it('ends on Kofi’s earned pay intact and a per-case guarantee, without overclaiming', () => {
@@ -55,7 +82,7 @@ describe('comic hook', () => {
     expect(ending).toMatch(/this case/i);
     expect(ending).toMatch(/per case/i);
     expect(ending).not.toMatch(OVERCLAIM);
-    expect(SCENES[4]!.caption).not.toMatch(OVERCLAIM);
+    expect(SCENES[RECOVERY_SCENE]!.caption).not.toMatch(OVERCLAIM);
   });
 
   it('keeps the full 7-scene comic readable within 60 seconds', () => {

@@ -37,11 +37,13 @@ import type { Cue } from './music';
 import { clamp01, easeInOut, easeOut, lerp, rng, seg, type Ctx } from './pixel';
 
 export type AttackKind = 'drain' | 'typo' | 'replay';
+export type StoryAttackKind = 'replay' | 'drain';
 export type Outcome = 'blocked' | 'network' | 'allowed';
+export type CaseBoxState = 'none' | 'active' | 'exhausted';
 
 /** One click in "Your turn": the claw lunges now, the testnet answer lands later. Times in seconds. */
 export interface AttackAnim {
-  kind: AttackKind;
+  kind: StoryAttackKind;
   startedAt: number;
   outcome?: { type: Outcome; at: number };
 }
@@ -73,7 +75,7 @@ export const SCENES: readonly SceneInfo[] = [
       'After a night delivering orders in the rain, Kofi has earned 400. Enough for rent.',
     objective: 'DELIVER ORDERS',
     cues: [[1.6, 'coin'], [2.7, 'coin'], [3.8, 'coin'], [4.9, 'coin']],
-    alt: 'Pixel-art night street in the rain. Kofi rides a hover-moto past neon shops; a gold coin flies into his wallet after each delivery.',
+    alt: 'Pixel-art night street in the rain. Kofi rides a hover-moto past neon shops; four gold coins fly into his wallet after each delivery.',
   },
   {
     title: 'The glitch',
@@ -89,24 +91,24 @@ export const SCENES: readonly SceneInfo[] = [
       'Payroll takes back 100 twice. That’s 200 gone. Kofi has just 300 left.\nTwo people approved each withdrawal. The system never checked whether the mistake had already been corrected.',
     objective: 'WATCH THE CLAW',
     cues: [[0.1, 'whoosh'], [1.55, 'grab'], [2.5, 'whoosh'], [3.95, 'grab']],
-    alt: 'A robotic claw drops from the platform tower and takes the pink coin, then returns for one of Kofi’s gold coins. Kofi looks shocked.',
+    alt: 'A robotic claw drops from the platform tower and takes the pink coin, then returns for one of Kofi’s gold coins. Kofi looks shocked with 300 left.',
     stampAt: 4.4,
-  },
-  {
-    title: 'Your turn',
-    caption:
-      'Rewind. ClawCap capped this case at 100 BONUSD. It’s already been collected. Try again in a read-only simulation. Nothing is signed.',
-    objective: 'TRY TO TAKE MORE',
-    alt: 'The claw now wears a ClawCap limiter. A cyan shield covers Kofi’s gold coins; a dashed case marks the pink coin.',
   },
   {
     title: 'The right way',
     caption:
-      'Finance and Compliance both turn their keys (2 of 2). ClawCap recovers the 100 paid by mistake and burns it. This case had zero room to touch Kofi’s earned pay.',
+      'Rewind. With ClawCap capping case #42 at 100 BONUSD, Finance and Compliance both turn their keys (2 of 2). ClawCap recovers the 100 paid by mistake and burns it. Kofi keeps 400.',
     objective: 'RECOVER THE DUPLICATE',
     cues: [[0.9, 'key'], [1.8, 'key'], [2, 'whoosh'], [3.3, 'grab'], [4.3, 'burn'], [5.1, 'win']],
-    alt: 'Two officers turn their keys and the limiter turns green. The claw lifts only the pink coin, which dissolves into pixels.',
+    alt: 'A cyan shield covers Kofi’s four gold coins. Finance and Compliance turn their keys, the ClawCap limiter turns green, and the claw lifts and burns only the pink coin.',
     stampAt: 4.6,
+  },
+  {
+    title: 'Your turn',
+    caption:
+      'Kofi’s balance is now 400 BONUSD and case #42 is spent. Try to take 100 again in a live read-only simulation on Stellar testnet. Nothing is signed.',
+    objective: 'TRY TO TAKE MORE',
+    alt: 'Kofi’s wallet holds only his four gold coins behind a cyan shield, next to an empty dashed case slot marked zero. The claw wears a ClawCap limiter ready to test a repeat withdrawal.',
   },
   {
     title: 'No back door',
@@ -114,7 +116,7 @@ export const SCENES: readonly SceneInfo[] = [
       'The issuer’s master key goes into the shredder. With master_weight at zero and no active signers, nobody can skip ClawCap with a Classic clawback.',
     objective: 'LOCK THE ISSUER',
     cues: [[0.3, 'whoosh'], [2, 'shred']],
-    alt: 'A golden master key floats out of the tower into a shredder and comes out as strips.',
+    alt: 'A golden master key floats out of the tower into a shredder and comes out as strips while Kofi’s four gold coins stay shielded.',
     stampAt: 3,
   },
   {
@@ -123,11 +125,26 @@ export const SCENES: readonly SceneInfo[] = [
       'Kofi rides home with the 400 he earned intact. On this case, ClawCap took back the 100 paid by mistake and blocked a second 100. The limit applies per case.',
     objective: 'RIDE ON',
     cues: [[1.2, 'win']],
-    alt: 'Kofi rides off to the right. The title ClawCap glows above the street.',
+    alt: 'Kofi rides off to the right with his four gold coins intact. The title ClawCap glows above the street.',
   },
 ];
 
-export const ATTACK_SCENE = 3;
+export const RECOVERY_SCENE = 3;
+export const ATTACK_SCENE = 4;
+
+/** Parses `#scene-N` direct-access hashes into a safe 0-based scene index. */
+export function parseSceneHash(hash: string): number {
+  const match = /^#scene-(\d+)$/.exec(hash);
+  if (!match) return 0;
+  return Math.max(0, Math.min(SCENES.length - 1, Number(match[1]) - 1));
+}
+
+/** Returns the adjacent scene index, or `null` when already at the first or last scene. */
+export function stepScene(current: number, delta: number): number | null {
+  const next = current + delta;
+  if (next < 0 || next >= SCENES.length || next === current) return null;
+  return next;
+}
 
 const KOFI_X = 172;
 const KOFI_Y = 204;
@@ -138,10 +155,9 @@ const KEPT: readonly (CoinKind | null)[] = [...EARNED, null];
 const PRESS_Y = SLOT_Y - 9;
 const coinCenter = (i: number): number => slotX(i) + 3;
 
-const ATTACK_TARGET: Record<AttackKind, { x: number; open: number }> = {
-  drain: { x: coinCenter(2), open: 3.2 },
-  typo: { x: (coinCenter(3) + coinCenter(4)) / 2, open: 2 },
+const ATTACK_TARGET: Record<StoryAttackKind, { x: number; open: number }> = {
   replay: { x: coinCenter(3), open: 1 },
+  drain: { x: (coinCenter(1) + coinCenter(2)) / 2, open: 3 },
 };
 
 /** Moves the claw between poses; `p` is already eased. */
@@ -155,14 +171,46 @@ function toward(from: ClawPose, to: Partial<ClawPose>, p: number): ClawPose {
   };
 }
 
-interface Layer {
+export interface WalletSceneState {
   coins: readonly (CoinKind | null)[];
   hudCoins: readonly (CoinKind | null)[];
   lost: number;
+  caseBox: CaseBoxState;
+}
+
+/** Pure coin/case state for any scene and elapsed time, shared by the renderer and unit tests. */
+export function walletStateForScene(scene: number, t: number): WalletSceneState {
+  switch (scene) {
+    case 0: {
+      const hud: (CoinKind | null)[] = [null, null, null, null, null];
+      for (let k = 0; k < 4; k += 1) {
+        if (seg(t, 0.9 + k * 1.1, 1.6 + k * 1.1) >= 1) hud[k] = 'gold';
+      }
+      return { coins: PAYOUT, hudCoins: hud, lost: 0, caseBox: 'none' };
+    }
+    case 1:
+      return { coins: PAYOUT, hudCoins: t >= 1.2 ? PAYOUT : KEPT, lost: 0, caseBox: 'none' };
+    case 2: {
+      const lost = t >= 3.95;
+      const coins = lost ? [...EARNED.slice(0, 3), null, null] : t >= 1.55 ? KEPT : PAYOUT;
+      return { coins, hudCoins: coins, lost: lost ? 4 : 0, caseBox: 'none' };
+    }
+    case RECOVERY_SCENE: {
+      const taken = t >= 3.6;
+      const coins = taken ? KEPT : PAYOUT;
+      return { coins, hudCoins: coins, lost: 0, caseBox: taken ? 'none' : 'active' };
+    }
+    case ATTACK_SCENE:
+      return { coins: KEPT, hudCoins: KEPT, lost: 0, caseBox: 'exhausted' };
+    default:
+      return { coins: KEPT, hudCoins: KEPT, lost: 0, caseBox: 'none' };
+  }
+}
+
+interface Layer extends WalletSceneState {
   mood: Mood;
   wallet: number;
   shield: number | null;
-  caseBox: boolean;
   claw: ClawPose | null;
 }
 
@@ -186,13 +234,10 @@ export function drawScene(ctx: Ctx, buf: Ctx, f: FrameState): void {
   drawRoad(ctx, buf.canvas, time, animate);
 
   const layer: Layer = {
-    coins: PAYOUT,
-    hudCoins: PAYOUT,
-    lost: 0,
+    ...walletStateForScene(scene, t),
     mood: 'calm',
     wallet: 1,
     shield: null,
-    caseBox: false,
     claw: { ...REST, x: REST.x + (CAM_STOP - camX) },
   };
 
@@ -210,18 +255,16 @@ export function drawScene(ctx: Ctx, buf: Ctx, f: FrameState): void {
     case 2:
       usual(ctx, layer, overlay, t);
       break;
-    case 3:
-      yourTurn(ctx, layer, overlay, f);
-      break;
-    case 4:
+    case RECOVERY_SCENE:
       rightWay(ctx, layer, overlay, t);
+      break;
+    case ATTACK_SCENE:
+      yourTurn(ctx, layer, overlay, f);
       break;
     case 5:
       noBackDoor(ctx, layer, overlay, t);
       break;
     default:
-      layer.coins = KEPT;
-      layer.hudCoins = KEPT;
       layer.wallet = 0;
       layer.mood = 'happy';
       layer.claw = { ...REST, collar: 'armed' };
@@ -230,7 +273,7 @@ export function drawScene(ctx: Ctx, buf: Ctx, f: FrameState): void {
 
   drawWallet(ctx, layer.coins, layer.wallet, time, animate);
   if (layer.wallet >= 1 && layer.shield !== null) drawShield(ctx, layer.shield, time, animate);
-  if (layer.wallet >= 1 && layer.caseBox) drawCaseBox(ctx);
+  if (layer.wallet >= 1 && layer.caseBox !== 'none') drawCaseBox(ctx, layer.caseBox === 'exhausted');
   if (layer.claw && layer.claw.x < W + 30) drawClaw(ctx, layer.claw, time, animate);
   for (const draw of overlay) draw();
 
@@ -242,26 +285,19 @@ export function drawScene(ctx: Ctx, buf: Ctx, f: FrameState): void {
 
 function nightShift(ctx: Ctx, layer: Layer, t: number, kofiX: number): void {
   layer.wallet = 0;
-  const hud: (CoinKind | null)[] = [null, null, null, null, null];
   for (let k = 0; k < 4; k += 1) {
     const start = 0.9 + k * 1.1;
     const p = seg(t, start, start + 0.7);
-    if (p >= 1) {
-      hud[k] = 'gold';
-    } else if (p > 0) {
+    if (p > 0 && p < 1) {
       const x = lerp(kofiX + 8, 41 + k * 8, easeInOut(p));
       const y = lerp(KOFI_Y + 10, 18, p) - Math.sin(p * Math.PI) * 30;
       drawCoin(ctx, 'gold', x, y, 1);
       drawLabel(ctx, 'PAID', kofiX + 12, KOFI_Y - 8 - p * 10, P.lime, 1, 1 - p);
     }
   }
-  layer.hudCoins = hud;
 }
 
 function glitch(ctx: Ctx, layer: Layer, overlay: (() => void)[], t: number, time: number, animate: boolean): void {
-  const arrived = t >= 1.2;
-  layer.hudCoins = arrived ? PAYOUT : KEPT;
-  layer.coins = PAYOUT;
   layer.wallet = seg(t, 1.3, 1.8);
   layer.mood = t > 0.6 ? 'shocked' : 'calm';
   overlay.push(() => {
@@ -277,11 +313,7 @@ function usual(ctx: Ctx, layer: Layer, overlay: (() => void)[], t: number): void
   const second = t >= 2.4;
   const phase = second ? t - 2.4 : t;
   const grabbed = phase >= 1.55;
-  const lost = t >= 3.95;
-  layer.coins = lost ? [...EARNED.slice(0, 3), null, null] : t >= 1.55 ? KEPT : PAYOUT;
-  layer.hudCoins = layer.coins;
-  layer.lost = lost ? 4 : 0;
-  layer.mood = lost ? 'shocked' : 'calm';
+  layer.mood = layer.lost > 0 ? 'shocked' : 'calm';
   let pose = toward(REST, { x: coinCenter(second ? 3 : 4), y: SLOT_Y + 3, open: 1 }, easeInOut(seg(phase, 0.1, 1.3)));
   if (grabbed) pose = { ...toward(pose, REST, easeInOut(seg(phase, 1.55, 2.35))), carry: [second ? 'gold' : 'dup'] };
   layer.claw = pose;
@@ -290,51 +322,9 @@ function usual(ctx: Ctx, layer: Layer, overlay: (() => void)[], t: number): void
   });
 }
 
-function yourTurn(ctx: Ctx, layer: Layer, overlay: (() => void)[], f: FrameState): void {
-  layer.shield = 0;
-  layer.caseBox = true;
-  const armed: ClawPose = { ...REST, collar: 'armed' };
-  layer.claw = armed;
-  const attack = f.attack;
-  if (!attack) {
-    const blink = !f.animate || Math.floor(f.time * 2) % 2 === 0;
-    if (blink) overlay.push(() => drawLabel(ctx, 'PICK AN ATTACK BELOW', W / 2, 108, P.cyan));
-    return;
-  }
-  const dt = f.animate ? f.time - attack.startedAt : 1e3;
-  const target = ATTACK_TARGET[attack.kind];
-  let pose = toward(armed, { x: target.x, y: PRESS_Y, open: target.open }, easeInOut(seg(dt, 0, 0.9)));
-  const outcome = attack.outcome;
-  if (!outcome) {
-    if (dt > 0.9 && f.animate) pose = { ...pose, x: pose.x + (Math.floor(f.time * 16) % 2) };
-    const blink = !f.animate || Math.floor(f.time * 3) % 2 === 0;
-    overlay.push(() => blink && drawLabel(ctx, 'ASKING TESTNET', pose.x, 104, P.amber));
-    layer.claw = pose;
-    return;
-  }
-  const hit = f.animate ? Math.max(outcome.at - attack.startedAt, 0.9) : 0;
-  const after = dt - hit;
-  if (outcome.type === 'blocked') {
-    layer.shield = after >= 0 ? 1 - seg(after, 0, 0.6) : 0;
-    pose = { ...pose, collar: after >= 0 && after < 1.5 ? 'blocked' : 'armed' };
-    const impactX = pose.x;
-    overlay.push(() => {
-      drawSparks(ctx, impactX, SLOT_Y - 5, seg(after, 0, 0.6));
-      if (after >= 0) drawLabel(ctx, 'BLOCKED', W / 2, 100, P.red, 2);
-    });
-  } else {
-    const label = outcome.type === 'network' ? 'NO SIGNAL' : 'NOT REFUSED?';
-    overlay.push(() => after >= 0 && drawLabel(ctx, label, W / 2, 100, P.amber, 2));
-  }
-  layer.claw = toward(pose, { x: REST.x, y: REST.y, open: REST.open }, easeOut(seg(after, 0.3, 1.2)));
-}
-
 function rightWay(ctx: Ctx, layer: Layer, overlay: (() => void)[], t: number): void {
   const taken = t >= 3.6;
-  layer.coins = taken ? KEPT : PAYOUT;
-  layer.hudCoins = layer.coins;
   layer.shield = 0;
-  layer.caseBox = !taken;
   layer.mood = t >= 4.6 ? 'happy' : 'calm';
   const finance = seg(t, 0.6, 0.9);
   const compliance = seg(t, 1.5, 1.8);
@@ -357,12 +347,50 @@ function rightWay(ctx: Ctx, layer: Layer, overlay: (() => void)[], t: number): v
   });
 }
 
+function yourTurn(ctx: Ctx, layer: Layer, overlay: (() => void)[], f: FrameState): void {
+  layer.shield = 0;
+  const armed: ClawPose = { ...REST, collar: 'armed' };
+  layer.claw = armed;
+  const attack = f.attack;
+  if (!attack) {
+    const blink = !f.animate || Math.floor(f.time * 2) % 2 === 0;
+    if (blink) overlay.push(() => drawLabel(ctx, 'TEST CLAWCAP BELOW', W / 2, 108, P.cyan));
+    return;
+  }
+  const dt = f.animate ? f.time - attack.startedAt : 1e3;
+  const target = ATTACK_TARGET[attack.kind];
+  let pose = toward(armed, { x: target.x, y: PRESS_Y, open: target.open }, easeInOut(seg(dt, 0, 0.9)));
+  const outcome = attack.outcome;
+  if (!outcome) {
+    if (dt > 0.9 && f.animate) pose = { ...pose, x: pose.x + (Math.floor(f.time * 16) % 2) };
+    const blink = !f.animate || Math.floor(f.time * 3) % 2 === 0;
+    overlay.push(() => blink && drawLabel(ctx, 'ASKING TESTNET', pose.x, 104, P.amber));
+    layer.claw = pose;
+    return;
+  }
+  const hit = f.animate ? Math.max(outcome.at - attack.startedAt, 0.9) : 0;
+  const after = dt - hit;
+  if (outcome.type === 'blocked') {
+    layer.shield = after >= 0 ? 1 - seg(after, 0, 0.6) : 0;
+    if (after >= 0) layer.mood = 'happy';
+    pose = { ...pose, collar: after >= 0 && after < 1.5 ? 'blocked' : 'armed' };
+    const impactX = pose.x;
+    overlay.push(() => {
+      drawSparks(ctx, impactX, SLOT_Y - 5, seg(after, 0, 0.6));
+      if (after >= 0) drawLabel(ctx, 'BLOCKED', W / 2, 100, P.red, 2);
+    });
+  } else {
+    if (outcome.type === 'allowed' && after >= 0) layer.mood = 'shocked';
+    const label = outcome.type === 'network' ? 'NO SIGNAL' : 'NOT REFUSED?';
+    overlay.push(() => after >= 0 && drawLabel(ctx, label, W / 2, 100, P.amber, 2));
+  }
+  layer.claw = toward(pose, { x: REST.x, y: REST.y, open: REST.open }, easeOut(seg(after, 0.3, 1.2)));
+}
+
 const KEY_FROM = { x: TOWER_SCREEN_X + 40, y: 168 };
 const KEY_TO = { x: SHREDDER.x + 6, y: SHREDDER.y - 20 };
 
 function noBackDoor(ctx: Ctx, layer: Layer, overlay: (() => void)[], t: number): void {
-  layer.coins = KEPT;
-  layer.hudCoins = KEPT;
   layer.shield = 0;
   layer.claw = { ...REST, collar: 'armed' };
   overlay.push(() => {

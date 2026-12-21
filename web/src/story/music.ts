@@ -17,6 +17,27 @@ const ARP = [0, 1, 2, 3, 2, 1, 2, 1];
 
 const freq = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
 
+/** Prevents a burst of stacked notes when AudioContext resumes after being suspended or throttled. */
+export function clampAudioCursor(nextAt: number, currentTime: number): number {
+  return nextAt < currentTime ? currentTime + 0.02 : nextAt;
+}
+
+function readStoredMute(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_KEY) === 'off';
+  } catch {
+    return false;
+  }
+}
+
+function writeStoredMute(muted: boolean): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, muted ? 'off' : 'on');
+  } catch {
+    // Private browsing or blocked storage: keep session state only.
+  }
+}
+
 /** Short sound effects the comic plays on story beats. */
 export type Cue = 'page' | 'coin' | 'glitch' | 'whoosh' | 'grab' | 'blocked' | 'nosignal' | 'key' | 'burn' | 'shred' | 'win';
 
@@ -28,7 +49,7 @@ export interface Music {
 }
 
 export function mountMusic(button: HTMLButtonElement): Music {
-  let muted = localStorage.getItem(STORAGE_KEY) === 'off';
+  let muted = readStoredMute();
   let active = true;
   let audio: { ctx: AudioContext; out: AudioNode; noise: AudioBuffer } | null = null;
   let step = 0;
@@ -39,6 +60,8 @@ export function mountMusic(button: HTMLButtonElement): Music {
     if (audio) return;
     try {
       build();
+      document.removeEventListener('pointerdown', unlock);
+      document.removeEventListener('keydown', unlock);
     } catch {
       button.hidden = true;
     }
@@ -143,6 +166,7 @@ export function mountMusic(button: HTMLButtonElement): Music {
 
   function schedule(): void {
     if (!audio || audio.ctx.state !== 'running') return;
+    nextAt = clampAudioCursor(nextAt, audio.ctx.currentTime);
     while (nextAt < audio.ctx.currentTime + LOOKAHEAD_S) {
       play(nextAt);
       nextAt += STEP;
@@ -155,24 +179,25 @@ export function mountMusic(button: HTMLButtonElement): Music {
     button.textContent = muted ? '♪ Off' : '♪ On';
     if (!audio) return;
     const audible = !muted && active && !document.hidden;
+    if (audible) nextAt = clampAudioCursor(nextAt, audio.ctx.currentTime);
     void (audible ? audio.ctx.resume() : audio.ctx.suspend());
   }
 
-  function unlock(): void {
-    if (muted) return;
+  function unlock(event: Event): void {
+    if (muted || !active) return;
+    if ((event.target as HTMLElement | null)?.closest('#sound')) return;
     start();
     sync();
   }
 
   button.addEventListener('click', () => {
     muted = !muted;
-    localStorage.setItem(STORAGE_KEY, muted ? 'off' : 'on');
-    sync();
+    writeStoredMute(muted);
     if (!muted) start();
     sync();
   });
-  document.addEventListener('pointerdown', unlock, { once: true });
-  document.addEventListener('keydown', unlock, { once: true });
+  document.addEventListener('pointerdown', unlock);
+  document.addEventListener('keydown', unlock);
   document.addEventListener('visibilitychange', sync);
   sync();
 

@@ -100,6 +100,7 @@ body[data-view='story'] {
 }
 .story-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin-left: auto;
 }
@@ -142,6 +143,9 @@ body[data-view='story'] {
   image-rendering: pixelated;
   cursor: pointer;
   background: var(--night);
+}
+.stage canvas[data-last='true'] {
+  cursor: default;
 }
 
 /* ---------- proof stamp ---------- */
@@ -216,6 +220,7 @@ body[data-view='story'] {
 .caption-step {
   margin: 0;
   font: 0.8125rem/1 var(--mono);
+  font-variant-numeric: tabular-nums;
   color: var(--dim);
 }
 .caption h2 {
@@ -278,7 +283,7 @@ body[data-view='story'] {
 .attacks {
   margin-top: 1rem;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.625rem;
 }
 .attacks[hidden],
@@ -371,9 +376,9 @@ body[data-view='story'] {
   justify-content: space-between;
   gap: 0.75rem;
 }
-.story-nav #next[hidden] {
+.story-nav #next.is-invisible {
   visibility: hidden;
-  display: inline-flex;
+  pointer-events: none;
 }
 .dots {
   list-style: none;
@@ -383,8 +388,8 @@ body[data-view='story'] {
   gap: 0.25rem;
 }
 .story .dots button {
-  width: 28px;
-  min-height: 28px;
+  width: 36px;
+  min-height: 36px;
   padding: 0;
   border-width: 2px;
 }
@@ -422,12 +427,15 @@ body[data-view='story'] {
 
 @media (max-width: 720px) {
   .story {
-    padding: 0.75rem 0.5rem 1.5rem;
+    padding: max(0.75rem, env(safe-area-inset-top)) max(0.5rem, env(safe-area-inset-right))
+      max(1.5rem, env(safe-area-inset-bottom)) max(0.5rem, env(safe-area-inset-left));
   }
-  .stamp-slot {
+  .stage .stamp-slot {
     position: static;
     max-width: none;
-    margin-top: 0.75rem;
+    padding: 0.625rem;
+    background: var(--night);
+    border-top: 2px solid var(--line);
   }
   .stamp {
     transform: none;

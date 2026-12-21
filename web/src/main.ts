@@ -2,6 +2,7 @@ import './style.css';
 import './story/story.css';
 import { startProof } from './proof';
 import { mountMusic } from './story/music';
+import { parseSceneHash } from './story/scenes';
 import { mountStory } from './story/story';
 
 // Two views on one page: the comic (default) and the engineers' proof (#proof).
@@ -21,8 +22,7 @@ function route(): void {
     startProof();
     window.scrollTo(0, 0);
   } else {
-    const match = /^#scene-(\d+)$/.exec(location.hash);
-    story.resume(match ? Number(match[1]) - 1 : 0);
+    story.resume(parseSceneHash(location.hash));
   }
 }
 

@@ -33,8 +33,8 @@
             <p id="receipt-note"></p>
           </details>
           <div class="attacks" id="attacks" hidden>
-            <button type="button" data-story-attack="replay"><strong>Take 100 again</strong><span>Repeat the correction</span></button>
-            <button type="button" data-story-attack="drain"><strong>Grab everything</strong><span>Request the original 500</span></button>
+            <button type="button" data-story-attack="replay"><strong>Take 100 again</strong><span>Simulate a second 100 on the spent case</span></button>
+            <button type="button" data-story-attack="drain"><strong>Grab everything</strong><span>Simulate requesting the original 500</span></button>
           </div>
           <div class="story-witness" id="story-witness" hidden aria-live="polite"></div>
           <div class="ending" id="ending" hidden>
@@ -75,14 +75,23 @@
       <p class="action-note">Live on Stellar testnet · read-only · no wallet, no keys.</p>
     </header>
 
-    <section class="panel">
-      <h2>One mistake, two withdrawals</h2>
-      <p>On a separate 2-of-2 issuer, both corrections were signed and accepted.
-      <a href="https://stellar.expert/explorer/testnet/tx/45a984563a4c25e6722bb5bdc6149b0955c508ddc7ff0ee5fdfe23813cbbd997">500 → 400</a> · <a href="https://stellar.expert/explorer/testnet/tx/60f7467b853317736de03b9dfc46aa7b511802871d80d8f83d9efcf227ec8f70">400 → 300</a>.</p>
-      <p>ClawCap recovered 100 on case #42. Simulate another 100 below to see why Kofi keeps 400.</p>
-    </section>
-    <details><summary>Technical comparison · single requests and signer thresholds</summary>
-    <section class="panel comparison" aria-labelledby="compare-title">
+    <div class="proof-band">
+      <section class="panel" aria-labelledby="repeat-title">
+        <h2 id="repeat-title">One mistake, two withdrawals</h2>
+        <p>
+          <strong>Recorded receipts (without ClawCap):</strong> on a separate 2-of-2 issuer, both corrections of 100 were signed and accepted:
+          <a href="https://stellar.expert/explorer/testnet/tx/45a984563a4c25e6722bb5bdc6149b0955c508ddc7ff0ee5fdfe23813cbbd997" target="_blank" rel="noopener">500 → 400 ↗</a>
+          ·
+          <a href="https://stellar.expert/explorer/testnet/tx/60f7467b853317736de03b9dfc46aa7b511802871d80d8f83d9efcf227ec8f70" target="_blank" rel="noopener">400 → 300 ↗</a>.
+        </p>
+        <p>
+          <strong>Recorded receipt + live simulation (with ClawCap):</strong> ClawCap recovered 100 once on case #42 (500 → 400, receipt below), exhausting the case. Click <strong>Take 100 again</strong> below to run a read-only RPC simulation on that exhausted case and see why Kofi keeps 400.
+        </p>
+      </section>
+
+      <details class="comparison-details">
+        <summary>Technical comparison · single 101 requests and signer thresholds</summary>
+        <section class="panel comparison" aria-labelledby="compare-title">
       <div class="audit-head">
         <h2 id="compare-title">Plain 2-of-2 multisig vs ClawCap — real testnet witness</h2>
         <span class="mono panel-sub-inline" id="msig-summary">Reading Horizon…</span>
@@ -130,9 +139,9 @@
         Clicking buttons below runs a read-only Soroban RPC simulation against the <em>post-recovery</em> state (nothing signed).
         Same check from a terminal: <code>pnpm verify:multisig</code>.
       </p>
-    </section>
-
-    </details>
+        </section>
+      </details>
+    </div>
     <main class="layout">
       <section class="panel case" aria-labelledby="case-title">
         <h2 id="case-title">Incident #42 — Kofi's duplicate payout</h2>
@@ -192,8 +201,8 @@
             RPC. Nothing is signed or submitted.
           </p>
           <div class="sim-controls">
+            <button type="button" data-attack="repeat">Take 100 again (repeat on exhausted case)</button>
             <button type="button" data-attack="drain">Try taking all 500 (drain Kofi)</button>
-            <button type="button" data-attack="repeat">Take 100 again</button>
             <button type="button" data-attack="typo">Try taking 101 (1% typo)</button>
             <button type="button" data-attack="replay">Re-run payout script (+1 replay)</button>
           </div>

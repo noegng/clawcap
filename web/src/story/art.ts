@@ -520,14 +520,19 @@ export function drawShield(ctx: Ctx, flash: number, time: number, animate: boole
   if (flash > 0) glow(ctx, x0, y0, x1 - x0, SLOT_Y + COIN_SIZE + 2 - y0, P.cyan, 0.25 * flash, 3);
 }
 
-export function drawCaseBox(ctx: Ctx): void {
+export function drawCaseBox(ctx: Ctx, exhausted = false): void {
   const x0 = slotX(4) - 2;
   const y0 = SLOT_Y - 3;
+  const color = exhausted ? P.cyanDim : P.cyan;
+  const alpha = exhausted ? 0.65 : 1;
   for (let k = 0; k < 12; k += 2) {
-    rect(ctx, x0 + k, y0, 1, 1, P.cyan);
-    rect(ctx, x0 + k, y0 + 12, 1, 1, P.cyan);
-    rect(ctx, x0, y0 + k, 1, 1, P.cyan);
-    rect(ctx, x0 + 11, y0 + k, 1, 1, P.cyan);
+    rect(ctx, x0 + k, y0, 1, 1, color, alpha);
+    rect(ctx, x0 + k, y0 + 12, 1, 1, color, alpha);
+    rect(ctx, x0, y0 + k, 1, 1, color, alpha);
+    rect(ctx, x0 + 11, y0 + k, 1, 1, color, alpha);
+  }
+  if (exhausted) {
+    text(ctx, '0', slotX(4) + 2, SLOT_Y + 1, P.cyanDim, 1, 0.9);
   }
 }
 

@@ -2,7 +2,7 @@
 // beside ClawCap (BONUSD), keeping assets, recorded states, and simulations distinct.
 import type { MultisigComparisonProof } from '../../scripts/lib/multisig-core';
 import { getAssetBalanceStroops, type HorizonAccountLike } from '../../scripts/lib/verify-core';
-import type { AttackKind } from './story/scenes';
+import type { AttackKind, Outcome } from './story/scenes';
 
 export interface HorizonTxLike {
   hash: string;
@@ -64,6 +64,28 @@ export function buildSceneTwoWitnessFacts(witness: MultisigComparisonProof): Sto
       badge: `Recorded 2/2 tx · ${witness.assetCode}`,
       detail: `2 signatures took 101 (500 → 399 ${witness.assetCode}) on a separate witness asset.`,
       link: { href: txUrl(witness.twoSignatures.txHash), label: `tx ${short(witness.twoSignatures.txHash)} ↗` },
+    },
+  ];
+}
+
+export function buildRepeatAttackWitness(ctx: {
+  outcome: Outcome;
+  assetCode: string;
+  simSummary: string;
+  accept100TxHash: string;
+}): StoryWitnessFact[] {
+  const tone = ctx.outcome === 'blocked' ? 'good' : ctx.outcome === 'network' ? 'neutral' : 'bad';
+  return [
+    {
+      tone,
+      badge: 'Live simulation',
+      detail: `Read-only RPC on exhausted case #42 (400 ${ctx.assetCode} left, nothing signed): ${ctx.simSummary}.`,
+    },
+    {
+      tone: 'neutral',
+      badge: 'Recorded receipt',
+      detail: `The first 100 ${ctx.assetCode} recovery is recorded on-chain (500 → 400); no second 100 tx was submitted.`,
+      link: { href: txUrl(ctx.accept100TxHash), label: `100 receipt ${short(ctx.accept100TxHash)} ↗` },
     },
   ];
 }

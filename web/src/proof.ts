@@ -1,3 +1,4 @@
+import repeat from '../../deployments/repeated-correction.json';
 import { decimalToStroops, STROOPS_PER_UNIT } from '../../scripts/lib/verify-core';
 import {
   CHECK_NAMES,
@@ -98,6 +99,8 @@ const linkItems: [string, string, string][] = [
   ['101 · recorded failed tx (BONUSD)', explorer.tx(proof.failedTransactions.typo), proof.failedTransactions.typo],
   ['500 · recorded failed tx (BONUSD)', explorer.tx(proof.failedTransactions.drain), proof.failedTransactions.drain],
   ['+1 · recorded failed tx (BONUSD)', explorer.tx(proof.failedTransactions.replay), proof.failedTransactions.replay],
+  ['2-of-2 repeat correction #1 (500 → 400 witness)', explorer.tx(repeat.receipts[0]!.hash), repeat.receipts[0]!.hash],
+  ['2-of-2 repeat correction #2 (400 → 300 witness)', explorer.tx(repeat.receipts[1]!.hash), repeat.receipts[1]!.hash],
   ['2-of-2 multisig issuer (MSIGUSD witness)', explorer.account(multisigComparison.issuerPublicKey), multisigComparison.issuerPublicKey],
   ['2-of-2 101 clawback tx (MSIGUSD witness)', explorer.tx(multisigComparison.twoSignatures.txHash), multisigComparison.twoSignatures.txHash],
   ['Holder 399 balance (MSIGUSD witness)', explorer.account(multisigComparison.holderPublicKey), multisigComparison.holderPublicKey],
@@ -297,14 +300,28 @@ const journal = el('journal-body');
 const simError = el('sim-error');
 const simButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.sim button'));
 
+const REPEAT_100_STROOPS = 1_000_000_000n;
+
 const ATTACKS = {
-  repeat: { label: 'Second 100', stroops: 1_000_000_000n },
+  repeat: { label: 'Take 100 again', stroops: REPEAT_100_STROOPS },
   drain: { label: 'Drain all 500', stroops: DRAIN_STROOPS },
   typo: { label: '101 (1% typo)', stroops: OVER_CAP_STROOPS },
   replay: { label: '+1 replay', stroops: REPLAY_STROOPS },
 } as const;
 type AttackName = keyof typeof ATTACKS;
 const isAttack = (name: string | undefined): name is AttackName => name !== undefined && name in ATTACKS;
+
+/** Recorded contrast for a repeated 100 withdrawal on a separate 2-of-2 witness issuer. */
+function repeatWitnessContrast(): HTMLElement {
+  const second = repeat.receipts[1]!;
+  const note = document.createElement('span');
+  note.className = 'contrast';
+  note.append(
+    'Recorded witness (without ClawCap): a second 2-of-2 withdrawal of 100 succeeded (400 → 300) · ',
+    link(explorer.tx(second.hash), short(second.hash, 6, 4)),
+  );
+  return note;
+}
 
 /** The same 101 on separate witness assets (2-of-2 MSIGUSD and single-key UNCAPUSD): shown beside the live BONUSD refusal. */
 function baselineContrast(): HTMLElement {
@@ -338,7 +355,9 @@ async function attempt(amountStroops: bigint, label?: string): Promise<void> {
       setTag(cells[1]!, 'fail', 'WOULD SUCCEED', '(unexpected — simulation only, not submitted)');
     } else {
       setTag(cells[1]!, 'pass', 'BLOCKED (expected)', `· ${describeRejection(sim)}`);
-      if (amountStroops === OVER_CAP_STROOPS) {
+      if (amountStroops === REPEAT_100_STROOPS) {
+        cells[1]!.append(repeatWitnessContrast());
+      } else if (amountStroops === OVER_CAP_STROOPS) {
         cells[1]!.append(baselineContrast());
       }
     }
