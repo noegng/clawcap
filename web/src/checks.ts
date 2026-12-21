@@ -1,5 +1,19 @@
-// The seven checks of `pnpm verify` (scripts/verify-demo.ts) and four checks of
-// `pnpm verify:multisig` (scripts/verify-multisig.ts), run from the browser.
+// The checks of `pnpm verify` (scripts/verify-demo.ts), `pnpm verify:fractional`,
+// and `pnpm verify:multisig` (scripts/verify-multisig.ts), run from the browser.
+import {
+  Account,
+  BASE_FEE,
+  Contract,
+  Networks,
+  TransactionBuilder,
+  nativeToScVal,
+  xdr,
+} from '@stellar/stellar-sdk/base';
+import fractionalJson from '../../deployments/fractional-correction.json';
+import {
+  checkFractionalCorrectionProof,
+  type FractionalCorrectionProof,
+} from '../../scripts/lib/fractional-core';
 import {
   checkMultisigComparisonProof,
   checkTwoOfTwoIssuer,
@@ -8,6 +22,7 @@ import {
   checkBalanceTransition,
   checkIssuerLocked,
   EXCEEDS_CASE_CAP_ERROR_CODE,
+  extractContractErrorCode,
   findSecretLeaks,
   getAssetBalanceStroops,
   type IssuerLockCheckResult,
@@ -40,7 +55,70 @@ export const CHECK_NAMES = [
   'Live RPC simulation execute_clawback(101 BONUSD) fails with Error(Contract, #11)',
   'Live RPC simulation execute_clawback(+1 BONUSD) fails with Error(Contract, #11)',
   'Side-by-side baseline: standard issuer (no ClawCap) allowed 101 UNCAPUSD (500 → 399)',
+  'Cumulative cap witness (FRACUSD): 60 accepted (500 → 440), second 60 refused (#11)',
 ] as const;
+
+const fractional = fractionalJson as FractionalCorrectionProof;
+
+function hexToBytes(hex: string): Uint8Array {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i += 1) {
+    bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return bytes;
+}
+
+async function simulateFractionalRetry(): Promise<{ code: number | null; latestLedger: number }> {
+  const contract = new Contract(fractional.clawcapContractId);
+  const op = contract.call(
+    'execute_clawback',
+    xdr.ScVal.scvBytes(hexToBytes(fractional.caseIdHex)),
+    nativeToScVal(BigInt(fractional.secondClawbackAttempt.amountStroops), { type: 'i128' }),
+  );
+  const tx = new TransactionBuilder(new Account(fractional.executorAPublicKey, '0'), {
+    fee: BASE_FEE,
+    networkPassphrase: Networks.TESTNET,
+  })
+    .addOperation(op)
+    .setTimeout(30)
+    .build();
+
+  let response: Response;
+  try {
+    response = await fetch(fractional.rpcUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'simulateTransaction',
+        params: { transaction: tx.toXDR() },
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (err) {
+    throw new NetworkError(
+      `${new URL(fractional.rpcUrl).host} unreachable (${err instanceof Error ? err.message : String(err)})`,
+    );
+  }
+  if (!response.ok) {
+    throw new NetworkError(`${new URL(fractional.rpcUrl).host} answered HTTP ${response.status}`);
+  }
+  const body = (await response.json()) as {
+    result?: { latestLedger: number; error?: string };
+    error?: { message?: string };
+  };
+  if (!body.result) {
+    throw new NetworkError(`RPC error: ${body.error?.message ?? 'empty response'}`);
+  }
+  if (!body.result.error) {
+    return { code: null, latestLedger: body.result.latestLedger };
+  }
+  return {
+    code: extractContractErrorCode(body.result.error),
+    latestLedger: body.result.latestLedger,
+  };
+}
 
 export type CheckOutcome =
   | { status: 'pass'; detail: string }
@@ -165,6 +243,36 @@ export async function runChecks(
         throw new Error(transition.reason ?? 'Invalid baseline balance transition');
       }
       return `tx confirmed in ledger ${tx.ledger} · balance 500 → 399 ${proof.baselineAssetCode} without ClawCap`;
+    },
+    async () => {
+      const artifact = checkFractionalCorrectionProof(fractional);
+      if (!artifact.valid) throw new Error(artifact.reason);
+      const [firstTx, secondTx, holder, sim] = await Promise.all([
+        horizonTransaction(fractional.firstClawback.txHash),
+        horizonTransaction(fractional.secondClawbackAttempt.failedTxHash),
+        horizonAccount(fractional.holderPublicKey),
+        simulateFractionalRetry(),
+      ]);
+      if (!firstTx.successful) {
+        throw new Error(`First 60 tx ${firstTx.hash} was not successful`);
+      }
+      if (secondTx.successful) {
+        throw new Error(`Second 60 tx ${secondTx.hash} unexpectedly succeeded`);
+      }
+      const liveBalance = getAssetBalanceStroops(
+        holder,
+        fractional.assetCode,
+        fractional.issuerPublicKey,
+      );
+      if (liveBalance !== BigInt(fractional.firstClawback.balanceAfterStroops)) {
+        throw new Error(
+          `Expected live balance 440 ${fractional.assetCode}, got ${String(liveBalance)} stroops`,
+        );
+      }
+      if (sim.code !== EXCEEDS_CASE_CAP_ERROR_CODE) {
+        throw new Error(`Expected live RPC Error(Contract, #11), got ${String(sim.code)}`);
+      }
+      return `60 confirmed in ledger ${firstTx.ledger} · 2nd 60 failed in ledger ${secondTx.ledger} · live balance 440 ${fractional.assetCode} · sim Error(Contract, #11)`;
     },
   ];
 

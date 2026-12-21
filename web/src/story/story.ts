@@ -37,6 +37,7 @@ interface Stamp {
   tone: Tone;
   kicker: string;
   title: string;
+  summary?: string;
   detail: string;
   meta?: string;
   href: string;
@@ -155,6 +156,7 @@ function attackStamp(kind: StoryAttackKind, result: Awaited<ReturnType<typeof si
         tone: 'warn',
         kicker: 'Network unavailable',
         title: 'No live answer',
+        summary: 'Testnet did not respond — nothing was signed or taken.',
         detail: RECORDED_FALLBACK[kind],
         meta: result.message,
         href: '#proof',
@@ -166,16 +168,30 @@ function attackStamp(kind: StoryAttackKind, result: Awaited<ReturnType<typeof si
   if (result.ok) {
     return {
       outcome: 'allowed',
-      stamp: { tone: 'bad', kicker: 'Live simulation', title: 'Not refused', detail: 'Unexpected: the live simulation succeeded. Nothing was signed or sent.', meta, href },
+      stamp: {
+        tone: 'bad',
+        kicker: 'Live simulation',
+        title: 'Not refused',
+        summary: 'Simulation succeeded unexpectedly — nothing was signed.',
+        detail: 'Unexpected: the live simulation succeeded. Nothing was signed or sent.',
+        meta,
+        href,
+      },
     };
   }
   const expected = result.code === EXCEEDS_CASE_CAP_ERROR_CODE;
+  const plainReason = expected
+    ? kind === 'replay'
+      ? 'This correction case is spent — Kofi keeps 400.'
+      : 'Exceeds this correction case’s 100 limit — Kofi keeps 400.'
+    : describeRejection(result);
   return {
     outcome: 'blocked',
     stamp: {
       tone: expected ? 'good' : 'warn',
       kicker: 'Live simulation',
       title: expected ? 'Blocked' : 'Refused',
+      summary: plainReason,
       detail: describeRejection(result),
       meta: expected ? meta : `${meta} · expected #11`,
       href: kind === 'replay' ? '#proof' : explorer.tx(proof.failedTransactions.drain),
@@ -211,6 +227,30 @@ export function mountStory(onCue: (cue: Cue) => void = () => {}): Story {
   const dots = el('dots');
   const backToStory = el<HTMLAnchorElement>('back-to-story');
   const attackButtons = Array.from(attacks.querySelectorAll<HTMLButtonElement>('[data-story-attack]'));
+
+  // Plain-language case-vs-payment scope note in the ending panel, linking to Proof and the README.
+  if (!ending.querySelector('.caption-scope')) {
+    const scope = document.createElement('p');
+    scope.className = 'caption-scope';
+    const makeLink = (href: string, label: string): HTMLAnchorElement => {
+      const a = document.createElement('a');
+      a.href = href;
+      a.textContent = label;
+      if (!href.startsWith('#')) {
+        a.target = '_blank';
+        a.rel = 'noopener';
+      }
+      return a;
+    };
+    scope.append(
+      'Across all cases, Kofi can lose at most 200 a day. Whether a payout was already reported is checked in the app, not on-chain: ',
+      makeLink('https://github.com/noegng/clawcap/tree/main/examples/payment-reference', 'see how'),
+      ' · ',
+      makeLink('#proof', 'Proof'),
+      '.',
+    );
+    ending.prepend(scope);
+  }
 
   const ctx = canvas.getContext('2d')!;
   const bufCanvas = document.createElement('canvas');
@@ -274,6 +314,7 @@ export function mountStory(onCue: (cue: Cue) => void = () => {}): Story {
     const parts: [string, string][] = [
       ['stamp-kicker', stamp.kicker],
       ['stamp-title', stamp.title],
+      ...(stamp.summary ? ([['stamp-summary', stamp.summary]] as [string, string][]) : []),
       ['visually-hidden', technical],
       ['stamp-cta', stamp.cta ?? (external ? 'Check on testnet ↗' : 'Open the proof →')],
     ];
@@ -429,6 +470,7 @@ export function mountStory(onCue: (cue: Cue) => void = () => {}): Story {
     const hash = `#scene-${scene + 1}`;
     if (location.hash !== hash) history.replaceState(null, '', hash);
     backToStory.href = hash;
+    if (!opts.silent && window.scrollY > 0) window.scrollTo(0, 0);
     loadLive(scene);
     render();
   }
@@ -556,6 +598,7 @@ export function mountStory(onCue: (cue: Cue) => void = () => {}): Story {
       running = true;
       fit();
       go(i, { silent: true });
+      window.scrollTo(0, 0);
     },
     pause() {
       running = false;

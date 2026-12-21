@@ -11,7 +11,9 @@
     "web:dev": "pnpm --dir web dev",
     "web:build": "pnpm --dir web build",
     "compare:multisig": "tsx scripts/multisig-comparison.ts",
-    "verify:multisig": "tsx scripts/verify-multisig.ts"
+    "verify:multisig": "tsx scripts/verify-multisig.ts",
+    "demo:fractional": "tsx scripts/fractional-correction.ts",
+    "verify:fractional": "tsx scripts/verify-fractional.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^17.5.0"

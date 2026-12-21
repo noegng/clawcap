@@ -189,6 +189,25 @@ fn partial_clawbacks_accumulate_up_to_cap() {
 }
 
 #[test]
+fn cumulative_cap_allows_60_and_rejects_second_60_without_moving_balance() {
+    let s = setup();
+    let id = case_id(&s.env, 1);
+    s.clawcap.open_case(&id, &s.holder, &100, &expiry());
+
+    let after_first = s.clawcap.execute_clawback(&id, &60);
+    assert_eq!(after_first.used, 60);
+    assert_eq!(s.token.balance(&s.holder), 440);
+
+    // 60 + 60 = 120 > 100: refused, balance and cumulative usage stay untouched.
+    assert_eq!(
+        s.clawcap.try_execute_clawback(&id, &60),
+        Err(Ok(ClawCapError::ExceedsCaseCap))
+    );
+    assert_eq!(s.token.balance(&s.holder), 440);
+    assert_eq!(s.clawcap.get_case(&id).used, 60);
+}
+
+#[test]
 fn amount_overflow_is_exceeds_case_cap() {
     let s = setup();
     let id = case_id(&s.env, 1);

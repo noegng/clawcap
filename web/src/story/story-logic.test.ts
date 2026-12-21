@@ -8,7 +8,7 @@ import {
   stepScene,
   walletStateForScene,
 } from './scenes';
-import { clampAudioCursor } from './music';
+import { clampAudioCursor, mountMusic } from './music';
 import { buildRepeatAttackWitness } from '../multisig-view';
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
@@ -137,5 +137,236 @@ describe('keyboard, stamps, replay, audio, and proof consistency guards', () => 
     expect(repeatPos).toBeGreaterThan(-1);
     expect(repeatPos).toBeLessThan(drainPos);
     expect(styleCss).toMatch(/\.sim-input input\s*\{[^}]*color:\s*var\(--ink\)/s);
+  });
+
+  it('left-aligns mobile attack buttons, shows visible refusal summary in stamps, and keeps Proof return accessible', () => {
+    expect(storyCss).toMatch(/\.story\s+\.attacks\s+button\s*\{[^}]*justify-content:\s*start/s);
+    expect(storyCss).toMatch(/\.stamp-summary/);
+    expect(storyCss).toMatch(/@media\s*\(max-width:\s*720px\)[\s\S]*\.proof-bar[\s\S]*position:\s*sticky/);
+    expect(storyTs).toMatch(/stamp-summary/);
+    expect(storyTs).toMatch(/resume\([\s\S]*scrollTo\(0,\s*0\)/);
+  });
+});
+
+describe('audio gesture unlock, mute toggle, and blocked AudioContext safety (iOS Safari)', () => {
+  function createFakeEnv() {
+    const docListeners = new Map<string, Set<EventListener>>();
+    const btnListeners = new Map<string, Set<EventListener>>();
+    const attrs = new Map<string, string>();
+    const timers: ReturnType<typeof setInterval>[] = [];
+    const button = {
+      hidden: false,
+      textContent: '',
+      setAttribute: (k: string, v: string) => attrs.set(k, v),
+      getAttribute: (k: string) => attrs.get(k) ?? null,
+      addEventListener: (type: string, fn: EventListener) => {
+        if (!btnListeners.has(type)) btnListeners.set(type, new Set());
+        btnListeners.get(type)!.add(fn);
+      },
+      click: () => {
+        for (const fn of btnListeners.get('click') ?? []) fn({} as Event);
+      },
+    };
+    const fakeDocument = {
+      hidden: false,
+      addEventListener: (type: string, fn: EventListener) => {
+        if (!docListeners.has(type)) docListeners.set(type, new Set());
+        docListeners.get(type)!.add(fn);
+      },
+      removeEventListener: (type: string, fn: EventListener) => {
+        docListeners.get(type)?.delete(fn);
+      },
+      dispatch: (type: string, target: { closest?: (sel: string) => unknown } | null = null) => {
+        for (const fn of [...(docListeners.get(type) ?? [])]) fn({ target } as unknown as Event);
+      },
+    };
+    const fakeWindow = {
+      setInterval: (fn: () => void, ms: number) => {
+        const id = setInterval(fn, ms);
+        timers.push(id);
+        return id;
+      },
+      clearInterval: (id: ReturnType<typeof setInterval>) => clearInterval(id),
+    };
+    return {
+      button,
+      fakeDocument,
+      fakeWindow,
+      cleanup: () => timers.forEach((id) => clearInterval(id)),
+    };
+  }
+
+  function makeFakeAudioContext(opts: {
+    rejectResume?: boolean;
+    rejectSuspend?: boolean;
+    staySuspendedOnFirstResume?: boolean;
+  } = {}) {
+    let created = 0;
+    let resumeCalls = 0;
+    let suspendCalls = 0;
+    class FakeAudioContext {
+      state: AudioContextState = 'suspended';
+      sampleRate = 44100;
+      currentTime = 0;
+      destination = {};
+      constructor() {
+        created += 1;
+      }
+      createGain() {
+        const node = {
+          gain: {
+            value: 0,
+            setValueAtTime() {},
+            linearRampToValueAtTime() {},
+            exponentialRampToValueAtTime() {},
+          },
+          connect: (next: unknown) => next,
+        };
+        return node;
+      }
+      createBiquadFilter() {
+        return {
+          type: 'lowpass',
+          frequency: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+          connect: (next: unknown) => next,
+        };
+      }
+      createBuffer(_ch: number, len: number) {
+        const data = new Float32Array(Math.max(1, Math.floor(len)));
+        return { getChannelData: () => data };
+      }
+      createOscillator() {
+        return {
+          type: 'square',
+          frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+          connect: (next: unknown) => next,
+          start() {},
+          stop() {},
+        };
+      }
+      createBufferSource() {
+        return {
+          buffer: null,
+          loop: false,
+          connect: (next: unknown) => next,
+          start() {},
+          stop() {},
+        };
+      }
+      resume() {
+        resumeCalls += 1;
+        if (opts.rejectResume) return Promise.reject(new Error('NotAllowedError: AudioContext blocked'));
+        if (opts.staySuspendedOnFirstResume && resumeCalls === 1) {
+          this.state = 'suspended';
+          return Promise.resolve();
+        }
+        this.state = 'running';
+        return Promise.resolve();
+      }
+      suspend() {
+        suspendCalls += 1;
+        if (opts.rejectSuspend) return Promise.reject(new Error('InvalidStateError'));
+        this.state = 'suspended';
+        return Promise.resolve();
+      }
+    }
+    return {
+      Ctor: FakeAudioContext,
+      stats: () => ({ created, resumeCalls, suspendCalls }),
+    };
+  }
+
+  it('does not construct AudioContext before a user gesture and toggles mute cleanly', async () => {
+    const env = createFakeEnv();
+    const fakeAudio = makeFakeAudioContext();
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+    const prevAC = globalThis.AudioContext;
+    Object.assign(globalThis, {
+      document: env.fakeDocument,
+      window: env.fakeWindow,
+      AudioContext: fakeAudio.Ctor,
+    });
+    try {
+      const music = mountMusic(env.button as unknown as HTMLButtonElement);
+      expect(fakeAudio.stats().created).toBe(0);
+      expect(env.button.getAttribute('aria-pressed')).toBe('true');
+      expect(env.button.textContent).toBe('♪ On');
+
+      // First user gesture unlocks AudioContext
+      env.fakeDocument.dispatch('pointerdown', { closest: () => null });
+      await Promise.resolve();
+      expect(fakeAudio.stats().created).toBe(1);
+      expect(fakeAudio.stats().resumeCalls).toBe(1);
+
+      // Mute button suspends audio and updates aria-pressed/label
+      env.button.click();
+      expect(env.button.getAttribute('aria-pressed')).toBe('false');
+      expect(env.button.textContent).toBe('♪ Off');
+      expect(fakeAudio.stats().suspendCalls).toBe(1);
+
+      // Unmute resumes audio
+      env.button.click();
+      expect(env.button.getAttribute('aria-pressed')).toBe('true');
+      expect(env.button.textContent).toBe('♪ On');
+      expect(fakeAudio.stats().resumeCalls).toBe(2);
+
+      music.setActive(false);
+      expect(fakeAudio.stats().suspendCalls).toBe(2);
+    } finally {
+      env.cleanup();
+      Object.assign(globalThis, { document: prevDoc, window: prevWin, AudioContext: prevAC });
+    }
+  });
+
+  it('catches rejected resume/suspend promises and retries unlock on click/touchend (iOS Safari)', async () => {
+    const env = createFakeEnv();
+    const rejectedAudio = makeFakeAudioContext({ rejectResume: true, rejectSuspend: true });
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+    const prevAC = globalThis.AudioContext;
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    Object.assign(globalThis, {
+      document: env.fakeDocument,
+      window: env.fakeWindow,
+      AudioContext: rejectedAudio.Ctor,
+    });
+    try {
+      const music = mountMusic(env.button as unknown as HTMLButtonElement);
+      env.fakeDocument.dispatch('pointerdown', { closest: () => null });
+      env.button.click();
+      env.button.click();
+      music.setActive(false);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+      env.cleanup();
+      Object.assign(globalThis, { document: prevDoc, window: prevWin, AudioContext: prevAC });
+    }
+
+    // Also verify iOS Safari pattern: pointerdown leaves context suspended, subsequent click unlocks it.
+    const env2 = createFakeEnv();
+    const iosAudio = makeFakeAudioContext({ staySuspendedOnFirstResume: true });
+    Object.assign(globalThis, {
+      document: env2.fakeDocument,
+      window: env2.fakeWindow,
+      AudioContext: iosAudio.Ctor,
+    });
+    try {
+      mountMusic(env2.button as unknown as HTMLButtonElement);
+      env2.fakeDocument.dispatch('pointerdown', { closest: () => null });
+      await Promise.resolve();
+      expect(iosAudio.stats().resumeCalls).toBe(1);
+      // Because pointerdown did not reach running, a subsequent touchend/click retries resume!
+      env2.fakeDocument.dispatch('touchend', { closest: () => null });
+      await Promise.resolve();
+      expect(iosAudio.stats().resumeCalls).toBe(2);
+    } finally {
+      env2.cleanup();
+      Object.assign(globalThis, { document: prevDoc, window: prevWin, AudioContext: prevAC });
+    }
   });
 });

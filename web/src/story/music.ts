@@ -5,6 +5,7 @@ const STORAGE_KEY = 'clawcap-music';
 const VOLUME = 0.1;
 const STEP = 60 / 88 / 4; // one sixteenth note at 88 BPM
 const LOOKAHEAD_S = 0.15;
+const UNLOCK_EVENTS = ['pointerdown', 'touchend', 'click', 'keydown'] as const;
 
 // Am, F, C, G: one bar each, as MIDI notes.
 const BARS = [
@@ -55,27 +56,35 @@ export function mountMusic(button: HTMLButtonElement): Music {
   let step = 0;
   let nextAt = 0;
 
+  function detachUnlock(): void {
+    for (const type of UNLOCK_EVENTS) document.removeEventListener(type, unlock);
+  }
+
   /** Starts the loop; a browser without working Web Audio just loses the button. */
   function start(): void {
     if (audio) return;
     try {
       build();
-      document.removeEventListener('pointerdown', unlock);
-      document.removeEventListener('keydown', unlock);
+      if (audio && (audio as { ctx: AudioContext }).ctx.state === 'running') detachUnlock();
     } catch {
+      detachUnlock();
       button.hidden = true;
     }
   }
 
   function build(): void {
-    const ctx = new AudioContext();
+    const AudioCtor =
+      globalThis.AudioContext ??
+      (globalThis as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtor) throw new Error('AudioContext unavailable');
+    const ctx = new AudioCtor();
     const out = ctx.createGain();
     out.gain.value = VOLUME;
     const soften = ctx.createBiquadFilter();
     soften.type = 'lowpass';
     soften.frequency.value = 2200;
     out.connect(soften).connect(ctx.destination);
-    const noise = ctx.createBuffer(1, ctx.sampleRate / 10, ctx.sampleRate);
+    const noise = ctx.createBuffer(1, Math.max(1, Math.floor(ctx.sampleRate / 10)), ctx.sampleRate);
     const samples = noise.getChannelData(0);
     for (let i = 0; i < samples.length; i += 1) samples[i] = Math.random() * 2 - 1;
     audio = { ctx, out, noise };
@@ -180,12 +189,23 @@ export function mountMusic(button: HTMLButtonElement): Music {
     if (!audio) return;
     const audible = !muted && active && !document.hidden;
     if (audible) nextAt = clampAudioCursor(nextAt, audio.ctx.currentTime);
-    void (audible ? audio.ctx.resume() : audio.ctx.suspend());
+    try {
+      const pending = audible ? audio.ctx.resume() : audio.ctx.suspend();
+      void Promise.resolve(pending)
+        .then(() => {
+          if (audio?.ctx.state === 'running') detachUnlock();
+        })
+        .catch(() => {
+          // Blocked AudioContext (e.g. iOS Safari before a trusted gesture): stay silent without console errors.
+        });
+    } catch {
+      // Restricted browser context threw synchronously: ignore silently.
+    }
   }
 
   function unlock(event: Event): void {
     if (muted || !active) return;
-    if ((event.target as HTMLElement | null)?.closest('#sound')) return;
+    if ((event.target as HTMLElement | null)?.closest?.('#sound')) return;
     start();
     sync();
   }
@@ -196,8 +216,7 @@ export function mountMusic(button: HTMLButtonElement): Music {
     if (!muted) start();
     sync();
   });
-  document.addEventListener('pointerdown', unlock);
-  document.addEventListener('keydown', unlock);
+  for (const type of UNLOCK_EVENTS) document.addEventListener(type, unlock);
   document.addEventListener('visibilitychange', sync);
   sync();
 
@@ -208,7 +227,11 @@ export function mountMusic(button: HTMLButtonElement): Music {
     },
     cue(cue: Cue): void {
       if (muted || !active || !audio || audio.ctx.state !== 'running') return;
-      SFX[cue](audio.ctx.currentTime + 0.01);
+      try {
+        SFX[cue](audio.ctx.currentTime + 0.01);
+      } catch {
+        // Ignore transient scheduling errors on restricted audio contexts.
+      }
     },
   };
 }

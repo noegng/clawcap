@@ -1,0 +1,37 @@
+{
+  "network": "testnet",
+  "horizonUrl": "https://horizon-testnet.stellar.org",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "assetCode": "FRACUSD",
+  "issuerPublicKey": "GCBGADZ23LAMF5AMI5C3PNOL2KJCYZ2PRDNKIF5YKWBG7UY34BVJK4E5",
+  "sacContractId": "CCSKZ5XBRXPM54GQLY3EXRKPMHNTXIWIRND7JZNKBQKKNFA2BS7LT4LJ",
+  "clawcapContractId": "CDRL2UMBI7FAKWFZW5U2IXKKD72JBARDHN3UWMBC4Z3SK7YCS4R7MBNN",
+  "openerPublicKey": "GCFQ4QQ6UH7IP4TBFYXTLZBJC4WSBE2DBKZJBYBTSKVLZVGS3RRXGSRY",
+  "executorAPublicKey": "GC76NQHI5UD5CVWIC2TER5YDDK4OJCABOBURDGPPPS6JF77PHPXEMDQW",
+  "executorBPublicKey": "GCFJ7KSXJSROJ7JRVBM2CSSJBOX7AO7WB5HCJ422HHD6OKKTHKMBGSW2",
+  "holderPublicKey": "GAGBMMBRY5OZYTTPIWHDTW72R5V6C3NW6V7ZQRUU43MORHFRPTIOCYIO",
+  "caseIdHex": "4e5b2f6aeb20e1296f1f64d5b74bedb18189be29958f3b76825688844f5ec43e",
+  "caseCapStroops": "1000000000",
+  "balanceBeforeStroops": "5000000000",
+  "openCase": {
+    "txHash": "b1e57cf530f2cb1802697fe0205a7c8e6ca9d795379e8ba054b251fddacfac1d",
+    "ledger": 6371984,
+    "expiryLedger": 6971983
+  },
+  "firstClawback": {
+    "amountStroops": "600000000",
+    "txHash": "3870cb0d679201406e4802bd6628f74373bf6b99fe3976dddd604e3e4a91880a",
+    "ledger": 6371985,
+    "balanceAfterStroops": "4400000000",
+    "usedAfterStroops": "600000000"
+  },
+  "secondClawbackAttempt": {
+    "amountStroops": "600000000",
+    "failedTxHash": "e57770445f3156aa776e4df2614689a0c1481134c2862969f72a983bbb7bdeb0",
+    "ledger": 6371986,
+    "error": "Error(Contract, #11)",
+    "balanceAfterStroops": "4400000000",
+    "usedAfterStroops": "600000000"
+  },
+  "recordedAt": "2026-12-21T20:06:28.908Z"
+}

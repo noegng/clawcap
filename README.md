@@ -81,6 +81,10 @@ Check it without keys: `pnpm verify:multisig` reads [the recorded comparison](de
 
 **Reading the comparison.** The single-signature refusal happens before ledger inclusion, so it has no transaction hash; the on-chain thresholds are the durable proof. ClawCap’s 101 refusal was recorded on its own `BONUSD` asset (pre-recovery), not on `MSIGUSD` or `UNCAPUSD`. The live simulations use the case after the first recovery.
 
+## Cumulative cap (60 accepted, second 60 refused)
+
+To verify that ClawCap enforces a cumulative limit across partial recoveries—not only a single-request ceiling—we recorded a separate disposable testnet witness on `FRACUSD` ([contract `CDRL2U…MBNN`](https://stellar.expert/explorer/testnet/contract/CDRL2UMBI7FAKWFZW5U2IXKKD72JBARDHN3UWMBC4Z3SK7YCS4R7MBNN), distinct from the main `BONUSD` deployment). On a case capped at 100, a first recovery of 60 succeeded (`500 → 440`, [`3870cb0d…91880a`](https://stellar.expert/explorer/testnet/tx/3870cb0d679201406e4802bd6628f74373bf6b99fe3976dddd604e3e4a91880a)) and a second 60 was rejected with `Error(Contract, #11)` while keeping the balance at 440 ([`e5777044…7bdeb0`](https://stellar.expert/explorer/testnet/tx/e57770445f3156aa776e4df2614689a0c1481134c2862969f72a983bbb7bdeb0)). Verify without keys via `pnpm verify:fractional` (or record a fresh disposable run with `pnpm demo:fractional`).
+
 </details>
 
 ## How to run
@@ -100,6 +104,7 @@ The [verifier](scripts/verify-demo.ts) checks the public files for secrets, read
 |---|---|
 | Start the comic locally | `pnpm --dir web install && pnpm web:dev` |
 | Check the plain multisig comparison | `pnpm verify:multisig` |
+| Check the cumulative 60 + 60 cap witness | `pnpm verify:fractional` |
 | Run TypeScript tests | `pnpm test` |
 | Run contract tests | `cargo test` |
 

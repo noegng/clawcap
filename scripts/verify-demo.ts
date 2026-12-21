@@ -1,3 +1,8 @@
+import {
+  checkFractionalCorrectionProof,
+  checkFractionalLiveCase,
+  type FractionalCorrectionProof,
+} from './lib/fractional-core.js';
 import { checkTwoOfTwoIssuer } from './lib/multisig-core.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -234,6 +239,71 @@ async function main(): Promise<void> {
     }
     return '500 → 400 → 300 MSIGUSD';
   }));
+
+  // Cumulative fractional cap witness (separate disposable FRACUSD deployment)
+  checks.push(
+    await runCheck(
+      'Cumulative cap witness (FRACUSD): 60 accepted (500 -> 440), second 60 refused (#11)',
+      async () => {
+        const frac = JSON.parse(
+          await fs.readFile(path.join(DEPLOYMENTS_DIR, 'fractional-correction.json'), 'utf8'),
+        ) as FractionalCorrectionProof;
+        const artifactCheck = checkFractionalCorrectionProof(frac);
+        if (!artifactCheck.valid) throw new Error(artifactCheck.reason);
+
+        const fracContract = new Contract(frac.clawcapContractId);
+        const fracCaseBytes = Buffer.from(frac.caseIdHex, 'hex');
+        const [firstTx, secondTx, holderAccount, caseSim, retrySim] = await Promise.all([
+          horizon.transactions().transaction(frac.firstClawback.txHash).call(),
+          horizon.transactions().transaction(frac.secondClawbackAttempt.failedTxHash).call(),
+          horizon.loadAccount(frac.holderPublicKey),
+          simulateReadOnly(
+            rpcServer,
+            frac.holderPublicKey,
+            fracContract.call('get_case', nativeToScVal(fracCaseBytes, { type: 'bytes' })),
+          ),
+          simulateReadOnly(
+            rpcServer,
+            frac.executorAPublicKey,
+            fracContract.call(
+              'execute_clawback',
+              nativeToScVal(fracCaseBytes, { type: 'bytes' }),
+              nativeToScVal(BigInt(frac.secondClawbackAttempt.amountStroops), { type: 'i128' }),
+            ),
+          ),
+        ]);
+
+        if (!firstTx.successful) throw new Error(`First 60 tx ${firstTx.hash} was not successful`);
+        if (secondTx.successful) throw new Error(`Second 60 tx ${secondTx.hash} unexpectedly succeeded`);
+
+        const liveBalance = getAssetBalanceStroops(
+          holderAccount as unknown as HorizonAccountLike,
+          frac.assetCode,
+          frac.issuerPublicKey,
+        );
+        if (liveBalance !== BigInt(frac.firstClawback.balanceAfterStroops)) {
+          throw new Error(`Expected live ${frac.assetCode} balance 440, got ${String(liveBalance)}`);
+        }
+
+        if (!rpc.Api.isSimulationSuccess(caseSim) || !caseSim.result) {
+          throw new Error('Failed to read cumulative case on RPC');
+        }
+        const rawCase = scValToNative(caseSim.result.retval) as Record<string, unknown>;
+        const liveCaseCheck = checkFractionalLiveCase(frac, {
+          cap: BigInt(rawCase.cap as bigint),
+          used: BigInt(rawCase.used as bigint),
+        });
+        if (!liveCaseCheck.valid) throw new Error(liveCaseCheck.reason);
+
+        if (!hasContractErrorCode(retrySim, EXCEEDS_CASE_CAP_ERROR_CODE)) {
+          throw new Error(
+            `Expected Error(Contract, #11) on second 60 simulation, got ${String(extractContractErrorCode(retrySim))}`,
+          );
+        }
+        return `tx1=${firstTx.hash} (500 -> 440) · failedTx2=${secondTx.hash} (Error(Contract, #11), balance unchanged)`;
+      },
+    ),
+  );
 
   // 7. Side-by-side baseline: standard issuer WITHOUT ClawCap allowed 101 UNCAPUSD (500 -> 399)
   checks.push(

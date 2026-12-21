@@ -164,3 +164,28 @@ it('shows two corrections of 100 and the resulting loss before the technical det
   expect(panel).toContain('300');
   expect(panel).not.toContain('101');
 });
+
+describe('case vs payment distinction (P1)', () => {
+  const storyTs = read('./story.ts');
+
+  it('keeps the simplified issuer sentence in Scene 6 verbatim', () => {
+    expect(SCENES[5]!.caption).toBe(
+      'Even the company that paid Kofi has to go through ClawCap to take money back. The limit still applies.',
+    );
+  });
+
+  it('states in plain language that the limit covers this correction case for one mistaken payout, not the whole wallet', () => {
+    const ending = SCENES[SCENES.length - 1]!.caption;
+    expect(ending).toMatch(/this correction case/i);
+    expect(ending).toMatch(/mistaken payout|mistaken payment/i);
+    expect(ending).toMatch(/whole wallet/i);
+    expect(ending).not.toMatch(/contract prevents two cases|blocks opening two cases/i);
+  });
+
+  it('points to Proof and README for app-side payment-reference checks and the rolling 200 limit without promising on-chain deduplication', () => {
+    expect(storyTs).toMatch(/examples\/payment-reference/);
+    expect(storyTs).toMatch(/200/);
+    expect(storyTs).toMatch(/not on-chain|off-chain|in the app/i);
+    expect(storyTs).toMatch(/#proof/);
+  });
+});

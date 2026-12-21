@@ -1,4 +1,6 @@
+import fractionalJson from '../../deployments/fractional-correction.json';
 import repeat from '../../deployments/repeated-correction.json';
+import type { FractionalCorrectionProof } from '../../scripts/lib/fractional-core';
 import { decimalToStroops, STROOPS_PER_UNIT } from '../../scripts/lib/verify-core';
 import {
   CHECK_NAMES,
@@ -90,6 +92,33 @@ if (wrongRoleHashMatch) {
 }
 el('deployed-at').textContent = deployment.deployedAt.replace('T', ' ').replace(/\.\d+Z$/, ' UTC');
 
+const fractional = fractionalJson as FractionalCorrectionProof;
+const recordedList = document.querySelector<HTMLUListElement>('.recorded');
+if (recordedList) {
+  const li = document.createElement('li');
+  const tag = document.createElement('span');
+  tag.className = 'tag pass';
+  tag.textContent = 'CUMULATIVE CAP';
+  const mono = document.createElement('span');
+  mono.className = 'mono';
+  mono.append(
+    link(explorer.tx(fractional.firstClawback.txHash), `60 accepted (${short(fractional.firstClawback.txHash, 6, 4)})`),
+    ' · ',
+    link(
+      explorer.tx(fractional.secondClawbackAttempt.failedTxHash),
+      `2nd 60 refused #11 (${short(fractional.secondClawbackAttempt.failedTxHash, 6, 4)})`,
+    ),
+  );
+  li.append(
+    tag,
+    ' On a separate cap-100 case (',
+    fractional.assetCode,
+    ', 500 → 440, balance unchanged on 2nd 60) → ',
+    mono,
+  );
+  recordedList.append(li);
+}
+
 const linkItems: [string, string, string][] = [
   ['ClawCap contract', explorer.contract(deployment.clawcapContractId), deployment.clawcapContractId],
   ['BONUSD asset contract (SAC)', explorer.contract(deployment.sacContractId), deployment.sacContractId],
@@ -99,6 +128,9 @@ const linkItems: [string, string, string][] = [
   ['101 · recorded failed tx (BONUSD)', explorer.tx(proof.failedTransactions.typo), proof.failedTransactions.typo],
   ['500 · recorded failed tx (BONUSD)', explorer.tx(proof.failedTransactions.drain), proof.failedTransactions.drain],
   ['+1 · recorded failed tx (BONUSD)', explorer.tx(proof.failedTransactions.replay), proof.failedTransactions.replay],
+  ['Cumulative cap: 60 accepted (500 → 440, FRACUSD witness)', explorer.tx(fractional.firstClawback.txHash), fractional.firstClawback.txHash],
+  ['Cumulative cap: 2nd 60 refused (#11, FRACUSD witness)', explorer.tx(fractional.secondClawbackAttempt.failedTxHash), fractional.secondClawbackAttempt.failedTxHash],
+  ['Cumulative cap ClawCap contract (FRACUSD witness)', explorer.contract(fractional.clawcapContractId), fractional.clawcapContractId],
   ['2-of-2 repeat correction #1 (500 → 400 witness)', explorer.tx(repeat.receipts[0]!.hash), repeat.receipts[0]!.hash],
   ['2-of-2 repeat correction #2 (400 → 300 witness)', explorer.tx(repeat.receipts[1]!.hash), repeat.receipts[1]!.hash],
   ['2-of-2 multisig issuer (MSIGUSD witness)', explorer.account(multisigComparison.issuerPublicKey), multisigComparison.issuerPublicKey],

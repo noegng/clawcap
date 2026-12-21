@@ -97,7 +97,7 @@ export const SCENES: readonly SceneInfo[] = [
   {
     title: 'The right way',
     caption:
-      'Rewind. With ClawCap capping case #42 at 100 BONUSD, Finance and Compliance both turn their keys (2 of 2). ClawCap recovers the 100 paid by mistake and burns it. Kofi keeps 400.',
+      'Rewind. Support opens one correction case (#42) for this mistaken payout, capped at 100 BONUSD. Finance and Compliance both turn their keys (2 of 2). ClawCap recovers the 100 and burns it. Kofi keeps 400.',
     objective: 'RECOVER THE DUPLICATE',
     cues: [[0.9, 'key'], [1.8, 'key'], [2, 'whoosh'], [3.3, 'grab'], [4.3, 'burn'], [5.1, 'win']],
     alt: 'A cyan shield covers Kofi’s four gold coins. Finance and Compliance turn their keys, the ClawCap limiter turns green, and the claw lifts and burns only the pink coin.',
@@ -106,7 +106,7 @@ export const SCENES: readonly SceneInfo[] = [
   {
     title: 'Your turn',
     caption:
-      'Kofi’s balance is now 400 BONUSD and case #42 is spent. Try to take 100 again in a live read-only simulation on Stellar testnet. Nothing is signed.',
+      'Kofi’s balance is now 400 BONUSD and this correction case (#42) is spent. Try to take 100 again in a live read-only simulation on Stellar testnet. Nothing is signed.',
     objective: 'TRY TO TAKE MORE',
     alt: 'Kofi’s wallet holds only his four gold coins behind a cyan shield, next to an empty dashed case slot marked zero. The claw wears a ClawCap limiter ready to test a repeat withdrawal.',
   },
@@ -122,7 +122,7 @@ export const SCENES: readonly SceneInfo[] = [
   {
     title: 'Ride on',
     caption:
-      'Kofi rides home with the 400 he earned intact. On this case, ClawCap took back the 100 paid by mistake and blocked a second 100. The limit applies per case.',
+      'Kofi rides home with the 400 he earned intact. On this case, ClawCap took back the 100 paid by mistake and blocked a second 100. The limit applies per case: this correction case covers one mistaken payout, not his whole wallet.',
     objective: 'RIDE ON',
     cues: [[1.2, 'win']],
     alt: 'Kofi rides off to the right with his four gold coins intact. The title ClawCap glows above the street.',
