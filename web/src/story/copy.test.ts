@@ -182,10 +182,26 @@ describe('case vs payment distinction (P1)', () => {
     expect(ending).not.toMatch(/contract prevents two cases|blocks opening two cases/i);
   });
 
-  it('points to Proof and README for app-side payment-reference checks and the rolling 200 limit without promising on-chain deduplication', () => {
+  it('points to Proof and README for app-side payment-reference checks and states accurately that the rolling 200 limit caps newly opened cases', () => {
+    expect(storyTs).not.toMatch(/lose at most 200|at most 200 a day|200 a day/i);
+    expect(storyTs).toContain(
+      'New cases for Kofi share a limit of 200 over roughly a day. The payroll app checks for duplicate reports: ',
+    );
     expect(storyTs).toMatch(/examples\/payment-reference/);
-    expect(storyTs).toMatch(/200/);
-    expect(storyTs).toMatch(/not on-chain|off-chain|in the app/i);
     expect(storyTs).toMatch(/#proof/);
+
+    const masthead = between('class="masthead"', '</header>');
+    expect(masthead).not.toMatch(/lose at most 200|at most 200 a day|200 a day/i);
+    expect(masthead).toMatch(/newly opened case caps/i);
+    expect(masthead).toMatch(/executable until expiry/i);
+
+    const limits = between('class="limits"', '</section>');
+    expect(limits).toMatch(/open new cases up to 200 in total caps/i);
+    expect(limits).toMatch(/executable until expiry/i);
+  });
+
+  it('avoids ambiguous "paid 100 twice" phrasing in index.html meta description and masthead (P0-3)', () => {
+    expect(html).toContain('A payroll bug sent Kofi the same payment of 100 twice.');
+    expect(text(between('class="masthead"', '</h1>'))).toContain('A payroll bug sent the same payment of 100 twice.');
   });
 });

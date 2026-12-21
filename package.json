@@ -6,6 +6,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "build:contract": "stellar contract build",
     "demo:setup": "tsx scripts/setup-and-demo.ts",
     "verify": "tsx scripts/verify-demo.ts",
     "web:dev": "pnpm --dir web dev",

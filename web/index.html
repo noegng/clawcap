@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="A payroll bug paid Kofi 100 twice by mistake. A 60-second pixel-art story shows how ClawCap caps each clawback case on Stellar testnet, so the correction cannot take pay he earned."
+      content="A payroll bug sent Kofi the same payment of 100 twice. A 60-second pixel-art story shows how ClawCap caps each clawback case on Stellar testnet, so the correction cannot take pay he earned."
     />
     <title>ClawCap — 100 paid by mistake, earned pay untouched</title>
   </head>
@@ -65,12 +65,13 @@
     <header class="masthead">
       <h1>
         <span class="brand">ClawCap</span> — Kofi earned <span class="num">400&nbsp;BONUSD</span>. A payroll
-        bug paid <span class="num">100</span> twice. Without a cap, two corrections of 100 would leave him with only 300.
+        bug sent the same payment of <span class="num">100</span> twice. Without a cap, two corrections of 100 would leave him with only 300.
       </h1>
       <p class="lede">
         Support opens case #42 capped at 100. Finance + Compliance cosign recovery. The Classic issuer is
         locked (<code>master_weight = 0</code>), so every recovery goes through a case. The guarantee is per case:
-        a new case needs Support and both officers again, within a rolling limit of 200.
+        a new case needs Support to open and both officers to execute, and newly opened case caps for Kofi are
+        limited to 200 in total per ~1-day rolling window (17,280 ledgers); open cases stay executable until expiry.
       </p>
       <p class="action-note">Live on Stellar testnet · read-only · no wallet, no keys.</p>
     </header>
@@ -85,12 +86,15 @@
           <a href="https://stellar.expert/explorer/testnet/tx/60f7467b853317736de03b9dfc46aa7b511802871d80d8f83d9efcf227ec8f70" target="_blank" rel="noopener">400 → 300 ↗</a>.
         </p>
         <p>
-          <strong>Recorded receipt + live simulation (with ClawCap):</strong> ClawCap recovered 100 once on case #42 (500 → 400, receipt below), exhausting the case. Click <strong>Take 100 again</strong> below to run a read-only RPC simulation on that exhausted case and see why Kofi keeps 400.
+          <strong>Recorded receipt + live simulation (with ClawCap):</strong> ClawCap recovered 100 once on case #42 (500 → 400), exhausting the case. Run <strong>Take 100 again</strong> in the live simulator right below under Incident #42 to see why Kofi keeps 400.
+        </p>
+        <p class="repeat-actions">
+          <button type="button" id="jump-to-sim">Go to simulator: Take 100 again ↓</button>
         </p>
       </section>
 
       <details class="comparison-details">
-        <summary>Technical comparison · single 101 requests and signer thresholds</summary>
+        <summary><span class="summary-label">Technical comparison · single 101 requests and signer thresholds</span></summary>
         <section class="panel comparison" aria-labelledby="compare-title">
       <div class="audit-head">
         <h2 id="compare-title">Plain 2-of-2 multisig vs ClawCap — real testnet witness</h2>
@@ -136,7 +140,7 @@
         <code>MSIGUSD</code>, <code>UNCAPUSD</code>, and <code>BONUSD</code> are separate testnet assets.
         Pre-ledger refusals (<code>tx_bad_auth</code>) never enter a ledger—the issuer’s on-chain thresholds are the durable proof.
         ClawCap’s recorded <code>101</code> and <code>500</code> failures ran <em>before</em> the <code>100</code> recovery; <code>+1</code> ran <em>after</em>.
-        Clicking buttons below runs a read-only Soroban RPC simulation against the <em>post-recovery</em> state (nothing signed).
+        Clicking the simulator buttons under Incident #42 below runs a read-only Soroban RPC simulation against the <em>post-recovery</em> state (nothing signed).
         Same check from a terminal: <code>pnpm verify:multisig</code>.
       </p>
         </section>
@@ -162,39 +166,7 @@
           <p class="cap-foot mono" id="cap-foot">Reading case #42…</p>
         </div>
 
-        <table class="facts">
-          <thead>
-            <tr>
-              <th scope="col">Fact</th>
-              <th scope="col">Recorded</th>
-              <th scope="col">Live on testnet</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row">Kofi's balance</th>
-              <td class="mono">500 → 400 BONUSD</td>
-              <td class="mono" id="live-balance">Checking…</td>
-            </tr>
-            <tr>
-              <th scope="row">Classic issuer</th>
-              <td class="mono">master_weight = 0<br />active_signers = 0</td>
-              <td class="mono" id="live-issuer">Checking…</td>
-            </tr>
-            <tr>
-              <th scope="row"><code>sac.admin()</code></th>
-              <td class="mono" id="rec-admin"></td>
-              <td class="mono" id="live-admin">Checking…</td>
-            </tr>
-            <tr>
-              <th scope="row">Duplicate recovered (100, 2/2)</th>
-              <td class="mono" id="rec-tx"></td>
-              <td class="mono" id="live-tx">Checking…</td>
-            </tr>
-          </tbody>
-        </table>
-
-        <div class="sim" aria-labelledby="sim-title">
+        <div class="sim" id="sim" aria-labelledby="sim-title">
           <h3 id="sim-title">Now try to take more</h3>
           <p class="panel-sub">
             Each click simulates <code>execute_clawback(#42, amount)</code> against the live contract on Soroban
@@ -228,6 +200,38 @@
             </tbody>
           </table>
         </div>
+
+        <table class="facts">
+          <thead>
+            <tr>
+              <th scope="col">Fact</th>
+              <th scope="col">Recorded</th>
+              <th scope="col">Live on testnet</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Kofi's balance</th>
+              <td class="mono">500 → 400 BONUSD</td>
+              <td class="mono" id="live-balance">Checking…</td>
+            </tr>
+            <tr>
+              <th scope="row">Classic issuer</th>
+              <td class="mono">master_weight = 0<br />active_signers = 0</td>
+              <td class="mono" id="live-issuer">Checking…</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>sac.admin()</code></th>
+              <td class="mono" id="rec-admin"></td>
+              <td class="mono" id="live-admin">Checking…</td>
+            </tr>
+            <tr>
+              <th scope="row">Duplicate recovered (100, 2/2)</th>
+              <td class="mono" id="rec-tx"></td>
+              <td class="mono" id="live-tx">Checking…</td>
+            </tr>
+          </tbody>
+        </table>
 
         <ul class="links" id="links"></ul>
       </section>
@@ -267,7 +271,7 @@
 
     <section class="limits" aria-labelledby="limits-title">
       <h2 id="limits-title">Next steps</h2>
-      <p><strong>Check for duplicate cases.</strong> Flag repeat requests for the same payout. All three roles working together can open more cases within the rolling cap.</p>
+      <p><strong>Check for duplicate cases.</strong> Flag repeat requests for the same payout. Support can open new cases up to 200 in total caps per ~1-day rolling window (open cases remain executable until expiry), and both officers can execute them.</p>
       <p><strong>Handle a shortfall.</strong> Add a repayment request if Kofi has spent the extra tokens. Clawback only burns tokens still in his account.</p>
       <p><strong>Separate issuer permissions.</strong> Give minting its own approval process. The demo uses fixed supplies of test tokens.</p>
     </section>

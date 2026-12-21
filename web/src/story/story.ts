@@ -243,7 +243,7 @@ export function mountStory(onCue: (cue: Cue) => void = () => {}): Story {
       return a;
     };
     scope.append(
-      'Across all cases, Kofi can lose at most 200 a day. Whether a payout was already reported is checked in the app, not on-chain: ',
+      'New cases for Kofi share a limit of 200 over roughly a day. The payroll app checks for duplicate reports: ',
       makeLink('https://github.com/noegng/clawcap/tree/main/examples/payment-reference', 'see how'),
       ' · ',
       makeLink('#proof', 'Proof'),

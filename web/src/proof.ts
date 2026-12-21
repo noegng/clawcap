@@ -325,6 +325,11 @@ async function runVerification(): Promise<void> {
 
 runButton.addEventListener('click', () => void runVerification());
 el('retry').addEventListener('click', () => void runVerification());
+el<HTMLButtonElement>('jump-to-sim').addEventListener('click', () => {
+  const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  el('sim').scrollIntoView({ behavior, block: 'start' });
+  document.querySelector<HTMLButtonElement>('[data-attack="repeat"]')?.focus({ preventScroll: true });
+});
 
 // ---------- simulator ----------
 

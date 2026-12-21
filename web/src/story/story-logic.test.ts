@@ -146,6 +146,27 @@ describe('keyboard, stamps, replay, audio, and proof consistency guards', () => 
     expect(storyTs).toMatch(/stamp-summary/);
     expect(storyTs).toMatch(/resume\([\s\S]*scrollTo\(0,\s*0\)/);
   });
+
+  it('gives Technical comparison clear link/disclosure affordance and brings the simulator close to the repeat explanation (P0-2)', () => {
+    const proofHtml = html.slice(html.indexOf('id="proof-view"'));
+    const proofTs = read('../proof.ts');
+
+    // Technical comparison summary has explicit disclosure arrow and underlined label affordance.
+    expect(proofHtml).toContain('<span class="summary-label">Technical comparison');
+    expect(styleCss).toMatch(/\.comparison-details\s*>\s*summary::before\s*\{[^}]*content:\s*['"]▸['"]/s);
+    expect(styleCss).toMatch(/\.comparison-details\s*>\s*summary\s+\.summary-label\s*\{[^}]*text-decoration:\s*underline/s);
+    expect(styleCss).toMatch(/\.comparison-details\s*>\s*summary\s*\{[^}]*color:\s*var\(--ink\)/s);
+
+    // Simulator is placed ahead of the facts table, with a non-hash jump button from the top panel.
+    const simPos = proofHtml.indexOf('class="sim"');
+    const factsPos = proofHtml.indexOf('class="facts"');
+    expect(simPos).toBeGreaterThan(-1);
+    expect(factsPos).toBeGreaterThan(-1);
+    expect(simPos).toBeLessThan(factsPos);
+    expect(proofHtml).toContain('id="jump-to-sim"');
+    expect(proofHtml).not.toContain('href="#sim"');
+    expect(proofTs).toContain("el<HTMLButtonElement>('jump-to-sim')");
+  });
 });
 
 describe('audio gesture unlock, mute toggle, and blocked AudioContext safety (iOS Safari)', () => {

@@ -21,7 +21,8 @@ body[data-view='proof'] {
   --amber-bg: rgb(255 176 32 / 0.12);
   color-scheme: dark;
 }
-body[data-view='proof'] button:hover:not(:disabled) {
+body[data-view='proof'] button:hover:not(:disabled),
+body[data-view='proof'] .comparison-details > summary:hover {
   background: #1c1846;
 }
 body[data-view='proof'] button.primary:hover:not(:disabled) {
