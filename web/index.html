@@ -43,6 +43,14 @@
               <a class="story-button primary" href="#proof">See the proof</a>
               <a class="story-button" href="https://github.com/noegng/clawcap" target="_blank" rel="noopener">GitHub</a>
             </div>
+            <details id="split-case">
+              <summary>Try 60 + 60</summary>
+              <p>Testnet replay · separate FRACUSD case · no money moves</p>
+              <progress max="100" value="0" aria-label="Case limit used"></progress>
+              <output aria-live="polite"></output>
+              <button type="button">Take 60</button>
+              <a hidden target="_blank" rel="noopener">View receipt ↗</a>
+            </details>
             <p class="caption-note">
               Swiftlane, Finance and Compliance are illustrative names. On-chain they are the issuer and the
               contract’s two executor addresses; a third role, Support, opens the case.
@@ -270,7 +278,8 @@
     </main>
 
     <section class="limits" aria-labelledby="limits-title">
-      <h2 id="limits-title">Next steps</h2>
+      <h2 id="limits-title">What the limit covers</h2>
+      <p>New cases for Kofi share a limit of 200 over roughly a day. The payroll app checks for duplicate reports: <a href="https://github.com/noegng/clawcap/tree/main/examples/payment-reference">see how</a>.</p>
       <p><strong>Check for duplicate cases.</strong> Flag repeat requests for the same payout. Support can open new cases up to 200 in total caps per ~1-day rolling window (open cases remain executable until expiry), and both officers can execute them.</p>
       <p><strong>Handle a shortfall.</strong> Add a repayment request if Kofi has spent the extra tokens. Clawback only burns tokens still in his account.</p>
       <p><strong>Separate issuer permissions.</strong> Give minting its own approval process. The demo uses fixed supplies of test tokens.</p>

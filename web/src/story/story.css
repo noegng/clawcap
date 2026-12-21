@@ -543,3 +543,10 @@ body[data-view='story'] {
   max-width: none;
   margin-top: 0.75rem;
 }
+
+#split-case { margin-block: 0.8rem; padding: 0.85rem; border: 2px solid #393662; text-align: left; }
+#split-case summary { color: #62f7ff; cursor: pointer; font-weight: bold; }
+#split-case p { color: #b6b5d8; font-size: .85rem; }
+#split-case progress { display: block; width: 100%; accent-color: #52eef7; }
+#split-case output { display: block; margin-block: .6rem; }
+#split-case a { margin-left: .5rem; color: #62f7ff; }

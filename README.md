@@ -6,6 +6,8 @@ Kofi earned 400 delivering orders. Payroll sent him an extra 100 by mistake. Two
 
 **[Play Kofi’s 60-second story →](https://noegng.github.io/clawcap/)** · No wallet required
 
+In the last panel, open **Try 60 + 60**. Replay two recorded requests on a separate testnet case and inspect each receipt.
+
 ---
 
 ## Who it’s for

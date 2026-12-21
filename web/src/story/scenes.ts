@@ -122,7 +122,7 @@ export const SCENES: readonly SceneInfo[] = [
   {
     title: 'Ride on',
     caption:
-      'Kofi rides home with the 400 he earned intact. On this case, ClawCap took back the 100 paid by mistake and blocked a second 100. The limit applies per case: this correction case covers one mistaken payout, not his whole wallet.',
+      'Kofi rides home with all 400. Rent is covered. The limit applies per case. This correction case covers one mistaken payout, not his whole wallet.',
     objective: 'RIDE ON',
     cues: [[1.2, 'win']],
     alt: 'Kofi rides off to the right with his four gold coins intact. The title ClawCap glows above the street.',

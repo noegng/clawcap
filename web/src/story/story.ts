@@ -1,3 +1,4 @@
+import { mountSplit } from './split';
 import repeat from '../../../deployments/repeated-correction.json';
 // The comic's controller: navigation, live proof stamps, and the "Your turn" simulations.
 // Every stamp comes from testnet: a live read (Horizon or Soroban RPC simulation) or a recorded tx hash.
@@ -228,29 +229,7 @@ export function mountStory(onCue: (cue: Cue) => void = () => {}): Story {
   const backToStory = el<HTMLAnchorElement>('back-to-story');
   const attackButtons = Array.from(attacks.querySelectorAll<HTMLButtonElement>('[data-story-attack]'));
 
-  // Plain-language case-vs-payment scope note in the ending panel, linking to Proof and the README.
-  if (!ending.querySelector('.caption-scope')) {
-    const scope = document.createElement('p');
-    scope.className = 'caption-scope';
-    const makeLink = (href: string, label: string): HTMLAnchorElement => {
-      const a = document.createElement('a');
-      a.href = href;
-      a.textContent = label;
-      if (!href.startsWith('#')) {
-        a.target = '_blank';
-        a.rel = 'noopener';
-      }
-      return a;
-    };
-    scope.append(
-      'New cases for Kofi share a limit of 200 over roughly a day. The payroll app checks for duplicate reports: ',
-      makeLink('https://github.com/noegng/clawcap/tree/main/examples/payment-reference', 'see how'),
-      ' · ',
-      makeLink('#proof', 'Proof'),
-      '.',
-    );
-    ending.prepend(scope);
-  }
+  mountSplit(el('split-case'));
 
   const ctx = canvas.getContext('2d')!;
   const bufCanvas = document.createElement('canvas');

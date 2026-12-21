@@ -79,7 +79,7 @@ describe('comic hook', () => {
     const ending = SCENES[SCENES.length - 1]!.caption;
     expect(ending).toMatch(/400|wages|earned/i);
     expect(ending).toMatch(/intact|home/i);
-    expect(ending).toMatch(/this case/i);
+    expect(ending).toMatch(/this correction case covers one mistaken payout/i);
     expect(ending).toMatch(/per case/i);
     expect(ending).not.toMatch(OVERCLAIM);
     expect(SCENES[RECOVERY_SCENE]!.caption).not.toMatch(OVERCLAIM);
@@ -184,11 +184,12 @@ describe('case vs payment distinction (P1)', () => {
 
   it('points to Proof and README for app-side payment-reference checks and states accurately that the rolling 200 limit caps newly opened cases', () => {
     expect(storyTs).not.toMatch(/lose at most 200|at most 200 a day|200 a day/i);
-    expect(storyTs).toContain(
+    expect(html.slice(0, html.indexOf('id="proof-view"'))).not.toContain('New cases for Kofi');
+    expect(between('class="limits"', '</section>')).toContain(
       'New cases for Kofi share a limit of 200 over roughly a day. The payroll app checks for duplicate reports: ',
     );
-    expect(storyTs).toMatch(/examples\/payment-reference/);
-    expect(storyTs).toMatch(/#proof/);
+    expect(html).toMatch(/examples\/payment-reference/);
+    expect(html).toMatch(/#proof/);
 
     const masthead = between('class="masthead"', '</header>');
     expect(masthead).not.toMatch(/lose at most 200|at most 200 a day|200 a day/i);
