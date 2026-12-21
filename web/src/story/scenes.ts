@@ -86,7 +86,7 @@ export const SCENES: readonly SceneInfo[] = [
   {
     title: 'The second correction',
     caption:
-      'Payroll takes back 100 twice. That’s 200 gone. Kofi has just 300 left.\nBoth withdrawals had two signatures. A separate 2-of-2 multisig trial also allowed 101 MSIGUSD.',
+      'Payroll takes back 100 twice. That’s 200 gone. Kofi has just 300 left.\nTwo people approved each withdrawal. The system never checked whether the mistake had already been corrected.',
     objective: 'WATCH THE CLAW',
     cues: [[0.1, 'whoosh'], [1.55, 'grab'], [2.5, 'whoosh'], [3.95, 'grab']],
     alt: 'A robotic claw drops from the platform tower and takes the pink coin, then returns for one of Kofi’s gold coins. Kofi looks shocked.',

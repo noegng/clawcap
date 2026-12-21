@@ -4,7 +4,6 @@ import repeat from '../../../deployments/repeated-correction.json';
 import { checkIssuerLocked, EXCEEDS_CASE_CAP_ERROR_CODE } from '../../../scripts/lib/verify-core';
 import { describeRejection, DRAIN_STROOPS, OVER_CAP_STROOPS } from '../checks';
 import {
-  buildSceneTwoWitnessFacts,
   buildStoryWitnessFacts,
   type StoryWitnessFact,
 } from '../multisig-view';
@@ -103,9 +102,9 @@ const LIVE_STAMPS: Partial<Record<number, { pending: Stamp; load: () => Promise<
     const hash = repeat.receipts[1]!.hash;
     const base = {
       tone: 'bad' as const,
-      kicker: `Without ClawCap · 2/2 ${multisigComparison.assetCode}`,
+      kicker: `Without ClawCap`,
       title: 'Second 100 taken',
-      detail: `Separate 2-of-2 multisig witness (${multisigComparison.assetCode}): two separately signed withdrawals of 100 (500 → 400 → 300) · tx ${short(hash)}`,
+      detail: `Two approved withdrawals of 100 (500 → 400 → 300) · tx ${short(hash)}`,
     };
     return {
       pending: { ...base, meta: 'Checking Horizon…', href: explorer.tx(hash) },
@@ -339,11 +338,10 @@ export function mountStory(onCue: (cue: Cue) => void = () => {}): Story {
     showStamp(null, '');
     renderWitness(scene === 2 ? [
       ...repeat.receipts.map(({hash, balance}, i): StoryWitnessFact => ({
-        tone: i ? 'bad' : 'neutral', badge: 'Signed twice',
+        tone: i ? 'bad' : 'neutral', badge: 'Two approvals',
         detail: `Withdrawal ${i + 1} · 100 taken · ${balance} left`,
         link: {href: explorer.tx(hash), label: 'Receipt ↗'},
       })),
-      ...buildSceneTwoWitnessFacts(multisigComparison),
     ] : null);
     const info = SCENES[scene]!;
     step.textContent = `${scene + 1} / ${SCENES.length}`;

@@ -30,10 +30,16 @@ describe('comic hook', () => {
     expect(SCENES[1]!.caption).toMatch(/earned/i);
   });
 
-  it('shows why even a 2-of-2 multisig fails on the real MSIGUSD witness', () => {
-    expect(SCENES[2]!.caption).toMatch(/2-of-2 multisig/i);
-    expect(SCENES[2]!.caption).toMatch(/MSIGUSD/);
-    expect(SCENES[2]!.caption).toMatch(/101/);
+  it('explains the repeated approval and keeps the separate 101 experiment in the proof view', () => {
+    const receipt = SCENES[2]!.caption.split('\n')[1]!;
+    expect(receipt).toContain('Two people approved each withdrawal');
+    expect(receipt).toContain('already been corrected');
+    expect(SCENES[2]!.caption).not.toMatch(/101|MSIGUSD/);
+    expect(read('./story.ts')).not.toContain('buildSceneTwoWitnessFacts');
+    const proof = html.slice(html.indexOf('id="proof-view"'));
+    expect(proof).toMatch(/2-of-2 multisig/i);
+    expect(proof).toContain('MSIGUSD');
+    expect(proof).toContain('101 taken');
   });
 
   it('marks interactive tries as read-only simulations on BONUSD', () => {
@@ -120,7 +126,7 @@ it('opens with three short beats and keeps the multisig explanation optional', (
     expect(lead.split(/\s+/).length).toBeLessThanOrEqual(16);
     expect(lead).not.toMatch(/multisig|MSIGUSD|Stellar|retry/i);
   }
-  expect(SCENES[2]!.caption.split('\n')[1]).toMatch(/MSIGUSD/);
+  expect(SCENES[2]!.caption.split('\n')[1]).toMatch(/withdrawal/);
   expect(html).toContain('<details id="scene-receipt" hidden>');
 });
 
