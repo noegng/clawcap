@@ -98,11 +98,11 @@ pnpm install --frozen-lockfile
 pnpm verify
 ```
 
-The [verifier](scripts/verify-demo.ts) checks the public files for secrets, reads the issuer lock and asset administrator, confirms Kofi’s recovery and balance, simulates another 100 and boundary amounts, and compares the plain issuer’s result.
+The [verifier](scripts/verify-demo.ts) checks the public files for secrets, reads the issuer lock and asset administrator, confirms Kofi’s recovery and balance, simulates another 100 and boundary amounts, re-checks the 60 + 60 cumulative witness, and compares the plain issuer’s result.
 
 | Task | Command |
 |---|---|
-| Start the comic locally | `pnpm --dir web install && pnpm web:dev` |
+| Start the comic locally | `pnpm --dir web install --frozen-lockfile && pnpm web:dev` |
 | Check the plain multisig comparison | `pnpm verify:multisig` |
 | Check the cumulative 60 + 60 cap witness | `pnpm verify:fractional` |
 | Run TypeScript tests | `pnpm test` |
