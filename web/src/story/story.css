@@ -390,6 +390,18 @@ body[data-view='story'] {
   }
 }
 
+@media (max-width: 480px) {
+  .story-nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .story-nav .dots {
+    grid-area: 1 / 1 / 2 / -1;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .stamp--in {
     animation: none;
