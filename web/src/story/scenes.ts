@@ -70,7 +70,7 @@ export const SCENES: readonly SceneInfo[] = [
   {
     title: 'Night shift',
     caption:
-      'Kofi rides a hover-moto for Swiftlane, a delivery platform. Every drop-off pays him in a regulated digital dollar on Stellar. Each gold coin is pay he earned.',
+      'Four hours in the rain on his hover-moto. Every drop-off pays rent and groceries for Kofi in a regulated digital dollar on Stellar. Each gold coin is wages he earned.',
     objective: 'DELIVER ORDERS',
     cues: [[1.6, 'coin'], [2.7, 'coin'], [3.8, 'coin'], [4.9, 'coin']],
     alt: 'Pixel-art night street in the rain. Kofi rides a hover-moto past neon shops; a gold coin flies into his wallet after each delivery.',
@@ -78,7 +78,7 @@ export const SCENES: readonly SceneInfo[] = [
   {
     title: 'The glitch',
     caption:
-      'A retry bug pays his last 100 a second time. That pink coin is a mistake and has to go back. The risk: a careless correction also takes pay Kofi earned.',
+      'A retry bug pays Kofi’s last 100 a second time. He knows that pink coin is a mistake and must go back—his fear is a sloppy fix eating into the pay he earned.',
     objective: 'CHECK PAYOUT',
     cues: [[0.3, 'glitch'], [1.2, 'coin']],
     alt: 'A glitching notice says the payout arrived twice. Kofi’s wallet hologram shows four gold coins and one pink coin labelled “not his”.',
@@ -86,7 +86,7 @@ export const SCENES: readonly SceneInfo[] = [
   {
     title: 'How it usually goes',
     caption:
-      'On an ordinary regulated token, clawback has no limit: whoever holds the issuer key can take any amount, any number of times. One typo, and the claw takes the pink coin plus one Kofi earned.',
+      'Even a 2-of-2 multisig checks who signs, not how much. On our separate MSIGUSD witness, 1 signature is refused, yet 2 signatures still take 101—cutting into Kofi’s earned pay.',
     objective: 'WATCH THE CLAW',
     cues: [[0.4, 'whoosh'], [1.8, 'grab']],
     alt: 'A robotic claw drops from the platform tower and lifts the pink coin together with one of Kofi’s gold coins. Kofi looks shocked.',
@@ -95,14 +95,14 @@ export const SCENES: readonly SceneInfo[] = [
   {
     title: 'Your turn',
     caption:
-      'Rewind. This time the claw runs through ClawCap: one case, opened for exactly the duplicate, usable once. Try to make it take more. Each button asks the live contract on Stellar testnet; nothing is signed.',
+      'Rewind. Now the claw runs through ClawCap on BONUSD: one case capped at the 100 mistake, usable once. Try to take more—each button runs a read-only testnet simulation; nothing is signed.',
     objective: 'TRY TO TAKE MORE',
     alt: 'The claw now wears a ClawCap limiter. A cyan shield covers Kofi’s gold coins; a dashed case marks the pink coin.',
   },
   {
     title: 'The right way',
     caption:
-      'Finance and Compliance each turn a key: two signatures out of two. The claw takes exactly the duplicate, and it is burned. The case had no room for a single coin Kofi earned.',
+      'Finance and Compliance both turn their keys (2 of 2). ClawCap recovers the 100 paid by mistake and burns it. This case had zero room to touch Kofi’s earned pay.',
     objective: 'RECOVER THE DUPLICATE',
     cues: [[0.9, 'key'], [1.8, 'key'], [2, 'whoosh'], [3.3, 'grab'], [4.3, 'burn'], [5.1, 'win']],
     alt: 'Two officers turn their keys and the limiter turns green. The claw lifts only the pink coin, which dissolves into pixels.',
@@ -111,7 +111,7 @@ export const SCENES: readonly SceneInfo[] = [
   {
     title: 'No back door',
     caption:
-      'The issuer’s master key goes into the shredder. Nobody, not even the platform’s bosses, can skip the contract and claw back directly.',
+      'The issuer’s master key goes into the shredder. With master_weight at zero and no active signers, nobody can skip ClawCap with a Classic clawback.',
     objective: 'LOCK THE ISSUER',
     cues: [[0.3, 'whoosh'], [2, 'shred']],
     alt: 'A golden master key floats out of the tower into a shredder and comes out as strips.',
@@ -120,7 +120,7 @@ export const SCENES: readonly SceneInfo[] = [
   {
     title: 'Ride on',
     caption:
-      'Kofi rides on. This case took back the 100 paid by mistake and could not take one coin more. ClawCap caps each case; it does not judge whether a case is fair, and a new one needs Support and both officers again. Everything here is checkable on Stellar testnet.',
+      'Kofi rides home with the 400 he earned intact. On this case, ClawCap took back the 100 paid by mistake and refused even 1 coin more. The guarantee is per case: another requires Support and both officers again, within a rolling limit. Verify every proof on Stellar testnet.',
     objective: 'RIDE ON',
     cues: [[1.2, 'win']],
     alt: 'Kofi rides off to the right. The title ClawCap glows above the street.',

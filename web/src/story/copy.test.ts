@@ -19,24 +19,81 @@ describe('comic hook', () => {
     expect(hook).toMatch(/earned/i);
   });
 
+  it('opens Scene 1 with Kofi’s lived night-shift stake and earned wages', () => {
+    expect(SCENES[0]!.caption).toMatch(/rain|night|hours/i);
+    expect(SCENES[0]!.caption).toMatch(/rent|groceries|bills|wages/i);
+    expect(SCENES[0]!.caption).toMatch(/earned/i);
+  });
+
   it('states the duplicate amount and the earned pay at risk in the glitch scene', () => {
     expect(SCENES[1]!.caption).toMatch(/100/);
     expect(SCENES[1]!.caption).toMatch(/earned/i);
   });
 
-  it('ends on a per-case guarantee, without promising Kofi is safe from every future case', () => {
+  it('shows why even a 2-of-2 multisig fails on the real MSIGUSD witness', () => {
+    expect(SCENES[2]!.caption).toMatch(/2-of-2 multisig/i);
+    expect(SCENES[2]!.caption).toMatch(/MSIGUSD/);
+    expect(SCENES[2]!.caption).toMatch(/101/);
+  });
+
+  it('marks interactive tries as read-only simulations on BONUSD', () => {
+    expect(SCENES[3]!.caption).toMatch(/BONUSD/);
+    expect(SCENES[3]!.caption).toMatch(/read-only|simulation/i);
+    expect(SCENES[3]!.caption).toMatch(/nothing is signed/i);
+  });
+
+  it('ends on Kofi’s earned pay intact and a per-case guarantee, without overclaiming', () => {
     const ending = SCENES[SCENES.length - 1]!.caption;
+    expect(ending).toMatch(/400|wages|earned/i);
+    expect(ending).toMatch(/intact|home/i);
     expect(ending).toMatch(/this case/i);
+    expect(ending).toMatch(/per case/i);
     expect(ending).not.toMatch(OVERCLAIM);
     expect(SCENES[4]!.caption).not.toMatch(OVERCLAIM);
   });
+
+  it('keeps the full 7-scene comic readable within 60 seconds', () => {
+    expect(SCENES).toHaveLength(7);
+    const totalWords = SCENES.reduce((sum, s) => sum + s.caption.trim().split(/\s+/).length, 0);
+    expect(totalWords).toBeLessThanOrEqual(250);
+  });
 });
 
-describe('proof masthead', () => {
+describe('proof view & multisig comparison', () => {
   it('scopes the guarantee to the case instead of all earned wages', () => {
     const masthead = between('class="masthead"', '</header>');
     expect(masthead).toMatch(/per case/i);
     expect(masthead).not.toMatch(OVERCLAIM);
+  });
+
+  it('includes a dedicated 2-of-2 multisig (MSIGUSD) vs ClawCap (BONUSD) comparison in #proof', () => {
+    const proofHtml = html.slice(html.indexOf('id="proof-view"'));
+    const plain = text(proofHtml);
+    expect(plain).toMatch(/2-of-2 multisig/i);
+    expect(plain).toMatch(/MSIGUSD/);
+    expect(plain).toMatch(/UNCAPUSD/);
+    expect(plain).toMatch(/BONUSD/);
+    expect(plain).toMatch(/tx_bad_auth/);
+    expect(plain).toMatch(/pre-ledger|before ledger/i);
+    expect(plain).toMatch(/simulation/i);
+    expect(plain).toMatch(/verify:multisig/);
+  });
+
+  it('provides a witness comparison slot in the comic view for MSIGUSD vs BONUSD links', () => {
+    const storyHtml = html.slice(0, html.indexOf('id="proof-view"'));
+    expect(storyHtml).toContain('id="story-witness"');
+  });
+});
+
+describe('mobile & baseline-ui guards', () => {
+  const storyCss = read('./story.css');
+  const storyTs = read('./story.ts');
+
+  it('uses dvh instead of 100vh and constrains .comic width to prevent 375px overflow', () => {
+    expect(storyCss).not.toMatch(/\b100vh\b/);
+    expect(storyCss).toMatch(/100dvh/);
+    expect(storyCss).toMatch(/\.comic\s*\{[^}]*max-width:\s*min\(100%,/s);
+    expect(storyTs).toMatch(/paddingLeft/);
   });
 });
 

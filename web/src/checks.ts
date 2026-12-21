@@ -1,4 +1,9 @@
-// The seven checks of `pnpm verify` (scripts/verify-demo.ts), run from the browser.
+// The seven checks of `pnpm verify` (scripts/verify-demo.ts) and four checks of
+// `pnpm verify:multisig` (scripts/verify-multisig.ts), run from the browser.
+import {
+  checkMultisigComparisonProof,
+  checkTwoOfTwoIssuer,
+} from '../../scripts/lib/multisig-core';
 import {
   checkBalanceTransition,
   checkIssuerLocked,
@@ -7,11 +12,13 @@ import {
   getAssetBalanceStroops,
   type IssuerLockCheckResult,
 } from '../../scripts/lib/verify-core';
+import { evaluateMultisigTwoSigState } from './multisig-view';
 import {
   CONTRACT_ERRORS,
   deployment,
   horizonAccount,
   horizonTransaction,
+  multisigComparison,
   NetworkError,
   proof,
   readSacAdmin,
@@ -158,6 +165,51 @@ export async function runChecks(
         throw new Error(transition.reason ?? 'Invalid baseline balance transition');
       }
       return `tx confirmed in ledger ${tx.ledger} · balance 500 → 399 ${proof.baselineAssetCode} without ClawCap`;
+    },
+  ];
+
+  await Promise.all(
+    tasks.map(async (task, index) => onResult(index, await outcome(task))),
+  );
+}
+
+export const MULTISIG_CHECK_NAMES = [
+  'Multisig comparison artifact is valid and secret-free',
+  'MSIGUSD issuer is a 2-of-2 on Horizon (1 signature cannot claw back)',
+  'Two signatures took 101 MSIGUSD (500 → 399 live balance)',
+  'ClawCap refused 101 BONUSD on case #42 (recorded failed tx on Horizon)',
+] as const;
+
+/** Runs the four `pnpm verify:multisig` checks concurrently against Horizon testnet. */
+export async function runMultisigChecks(
+  onResult: (index: number, result: CheckOutcome) => void,
+): Promise<void> {
+  const tasks: (() => Promise<string>)[] = [
+    async () => {
+      const res = checkMultisigComparisonProof(multisigComparison);
+      if (!res.valid) throw new Error(res.reason);
+      return `1 sig → ${multisigComparison.oneSignature.result}; 2 sigs → 101 taken; ClawCap → ${multisigComparison.clawcapReference.error}`;
+    },
+    async () => {
+      const res = checkTwoOfTwoIssuer(await horizonAccount(multisigComparison.issuerPublicKey));
+      if (!res.valid) throw new Error(res.reason);
+      const sameSigners = res.signers.every((key) => multisigComparison.signerPublicKeys.includes(key));
+      if (!sameSigners) throw new Error('Signers differ from artifact');
+      return 'master_weight = 0 · 2 signers (1+1) · med_threshold = 2';
+    },
+    async () => {
+      const [tx, holder] = await Promise.all([
+        horizonTransaction(multisigComparison.twoSignatures.txHash),
+        horizonAccount(multisigComparison.holderPublicKey),
+      ]);
+      const state = evaluateMultisigTwoSigState(multisigComparison, tx, holder);
+      if (!state.ok) throw new Error(state.reason);
+      return `ledger ${state.ledger} · ${state.signatures} sigs · live balance 399 ${multisigComparison.assetCode}`;
+    },
+    async () => {
+      const tx = await horizonTransaction(multisigComparison.clawcapReference.failedTxHash);
+      if (tx.successful) throw new Error('ClawCap reference tx unexpectedly succeeded');
+      return `ledger ${tx.ledger} · successful = false (${multisigComparison.clawcapReference.error})`;
     },
   ];
 

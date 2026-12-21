@@ -4,13 +4,23 @@ import {
   describeRejection,
   DRAIN_STROOPS,
   EXPECTED_HOLDER_AFTER_STROOPS,
+  MULTISIG_CHECK_NAMES,
   OVER_CAP_STROOPS,
   REPLAY_STROOPS,
   runChecks,
+  runMultisigChecks,
   type CheckOutcome,
   type LiveFacts,
 } from './checks';
-import { deployment, explorer, NetworkError, proof, readCase, simulateClawback } from './stellar';
+import {
+  deployment,
+  explorer,
+  multisigComparison,
+  NetworkError,
+  proof,
+  readCase,
+  simulateClawback,
+} from './stellar';
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -82,12 +92,15 @@ el('deployed-at').textContent = deployment.deployedAt.replace('T', ' ').replace(
 const linkItems: [string, string, string][] = [
   ['ClawCap contract', explorer.contract(deployment.clawcapContractId), deployment.clawcapContractId],
   ['BONUSD asset contract (SAC)', explorer.contract(deployment.sacContractId), deployment.sacContractId],
-  ['Classic issuer account', explorer.account(deployment.issuerPublicKey), deployment.issuerPublicKey],
-  ['Kofi (holder, case target)', explorer.account(deployment.holderPublicKey), deployment.holderPublicKey],
-  ['open_case tx (#42)', explorer.tx(proof.openCaseTxHash), proof.openCaseTxHash],
-  ['101 · failed tx', explorer.tx(proof.failedTransactions.typo), proof.failedTransactions.typo],
-  ['500 · failed tx', explorer.tx(proof.failedTransactions.drain), proof.failedTransactions.drain],
-  ['+1 · failed tx', explorer.tx(proof.failedTransactions.replay), proof.failedTransactions.replay],
+  ['Classic issuer account (BONUSD)', explorer.account(deployment.issuerPublicKey), deployment.issuerPublicKey],
+  ['Kofi (holder, BONUSD case target)', explorer.account(deployment.holderPublicKey), deployment.holderPublicKey],
+  ['open_case tx (#42, BONUSD)', explorer.tx(proof.openCaseTxHash), proof.openCaseTxHash],
+  ['101 · recorded failed tx (BONUSD)', explorer.tx(proof.failedTransactions.typo), proof.failedTransactions.typo],
+  ['500 · recorded failed tx (BONUSD)', explorer.tx(proof.failedTransactions.drain), proof.failedTransactions.drain],
+  ['+1 · recorded failed tx (BONUSD)', explorer.tx(proof.failedTransactions.replay), proof.failedTransactions.replay],
+  ['2-of-2 multisig issuer (MSIGUSD witness)', explorer.account(multisigComparison.issuerPublicKey), multisigComparison.issuerPublicKey],
+  ['2-of-2 101 clawback tx (MSIGUSD witness)', explorer.tx(multisigComparison.twoSignatures.txHash), multisigComparison.twoSignatures.txHash],
+  ['Holder 399 balance (MSIGUSD witness)', explorer.account(multisigComparison.holderPublicKey), multisigComparison.holderPublicKey],
 ];
 el('links').replaceChildren(
   ...linkItems.map(([label, href, id]) => {
@@ -152,16 +165,62 @@ function renderFacts(facts: LiveFacts): void {
   }
 }
 
+function setMultisigCell(
+  id: string,
+  tone: 'pass' | 'fail' | 'wait',
+  label: string,
+  detail: string,
+  links: Node[],
+): void {
+  const cell = el(id);
+  setTag(cell, tone, label);
+  cell.append(document.createElement('br'), detail, document.createElement('br'), ...links);
+}
+
+function renderMultisigResult(index: number, result: CheckOutcome): void {
+  const isNetwork = result.status === 'fail' && result.network;
+  if (index === 1) {
+    const tone = result.status === 'pass' ? 'pass' : isNetwork ? 'wait' : 'fail';
+    const label = result.status === 'pass' ? '2/2 VERIFIED' : isNetwork ? 'NO SIGNAL' : 'MISMATCH';
+    setMultisigCell('msig-live-1sig', tone, label, result.detail, [
+      link(
+        explorer.account(multisigComparison.issuerPublicKey),
+        `issuer ${short(multisigComparison.issuerPublicKey, 6, 4)} ↗`,
+      ),
+    ]);
+  } else if (index === 2) {
+    const tone = result.status === 'pass' ? 'fail' : 'wait';
+    const label = result.status === 'pass' ? 'CONFIRMED (101 TAKEN)' : isNetwork ? 'NO SIGNAL' : 'MISMATCH';
+    setMultisigCell('msig-live-2sig', tone, label, result.detail, [
+      link(
+        explorer.tx(multisigComparison.twoSignatures.txHash),
+        `tx ${short(multisigComparison.twoSignatures.txHash, 6, 4)} ↗`,
+      ),
+      document.createTextNode(' · '),
+      link(explorer.account(multisigComparison.holderPublicKey), 'holder 399 ↗'),
+    ]);
+  } else if (index === 3) {
+    const tone = result.status === 'pass' ? 'pass' : isNetwork ? 'wait' : 'fail';
+    const label = result.status === 'pass' ? 'REFUSED (#11)' : isNetwork ? 'NO SIGNAL' : 'MISMATCH';
+    setMultisigCell('msig-live-clawcap', tone, label, result.detail, [
+      link(
+        explorer.tx(multisigComparison.clawcapReference.failedTxHash),
+        `failed tx ${short(multisigComparison.clawcapReference.failedTxHash, 6, 4)} ↗`,
+      ),
+    ]);
+  }
+}
+
 async function refreshCase(): Promise<void> {
   const foot = el('cap-foot');
   try {
     const live = await readCase();
-    const pct = live.cap > 0n ? Number((live.used * 1000n) / live.cap) / 10 : 0;
+    const ratio = live.cap > 0n ? Math.min(Number((live.used * 1000n) / live.cap) / 1000, 1) : 0;
     const spent = live.used >= live.cap;
     el('cap-figure').textContent = spent
       ? `${formatBonusd(live.used)} / ${formatBonusd(live.cap)} recovered once & burned`
       : `${formatBonusd(live.used)} / ${formatBonusd(live.cap)} recovered`;
-    el('dup-fill').style.width = `${Math.min(pct, 100)}%`;
+    el('dup-fill').style.transform = `scaleX(${ratio})`;
     const ledgersLeft = live.expiryLedger - live.latestLedger;
     foot.textContent =
       ledgersLeft >= 0
@@ -189,6 +248,10 @@ async function runVerification(): Promise<void> {
 
   const facts: LiveFacts = {};
   const results: CheckOutcome[] = [];
+  const msigResults: CheckOutcome[] = [];
+  const msigSummary = el('msig-summary');
+  msigSummary.textContent = `Running ${MULTISIG_CHECK_NAMES.length} checks via Horizon…`;
+  msigSummary.className = 'mono panel-sub-inline';
   let caseNetworkError = false;
 
   await Promise.all([
@@ -197,15 +260,25 @@ async function runVerification(): Promise<void> {
       renderCheck(index, result);
       renderFacts(facts);
     }),
+    runMultisigChecks((index, result) => {
+      msigResults[index] = result;
+      renderMultisigResult(index, result);
+    }),
     refreshCase().catch(() => {
       caseNetworkError = true;
     }),
   ]);
 
   const passed = results.filter((r) => r.status === 'pass').length;
-  const networkFailures = results.some((r) => r.status === 'fail' && r.network) || caseNetworkError;
+  const msigPassed = msigResults.filter((r) => r.status === 'pass').length;
+  const networkFailures =
+    results.some((r) => r.status === 'fail' && r.network) ||
+    msigResults.some((r) => r.status === 'fail' && r.network) ||
+    caseNetworkError;
   summary.textContent = `${passed}/${CHECK_NAMES.length} checks passed · ${new Date().toISOString().slice(11, 19)} UTC`;
   summary.className = `panel-sub ${passed === CHECK_NAMES.length ? 'ok' : 'bad'}`;
+  msigSummary.textContent = `${msigPassed}/${MULTISIG_CHECK_NAMES.length} checks passed · pnpm verify:multisig`;
+  msigSummary.className = `mono panel-sub-inline ${msigPassed === MULTISIG_CHECK_NAMES.length ? 'ok' : 'bad'}`;
 
   if (networkFailures) {
     el('banner-text').textContent =
@@ -232,11 +305,16 @@ const ATTACKS = {
 type AttackName = keyof typeof ATTACKS;
 const isAttack = (name: string | undefined): name is AttackName => name !== undefined && name in ATTACKS;
 
-/** The same 101 on a plain issuer, recorded at setup: shown beside the live refusal. */
+/** The same 101 on separate witness assets (2-of-2 MSIGUSD and single-key UNCAPUSD): shown beside the live BONUSD refusal. */
 function baselineContrast(): HTMLElement {
   const note = document.createElement('span');
   note.className = 'contrast';
-  note.append('Without ClawCap (UNCAPUSD), 101 succeeded: 500 → 399 · ', baselineLink());
+  note.append(
+    'Separate witnesses: 2-of-2 multisig (MSIGUSD) took 101 (500 → 399) · ',
+    link(explorer.tx(multisigComparison.twoSignatures.txHash), short(multisigComparison.twoSignatures.txHash, 6, 4)),
+    ' · plain single-key (UNCAPUSD) took 101 · ',
+    baselineLink(),
+  );
   return note;
 }
 

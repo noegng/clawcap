@@ -11,7 +11,9 @@ import {
   xdr,
 } from '@stellar/stellar-sdk/base';
 import deploymentJson from '../../deployments/testnet.json';
+import multisigComparisonJson from '../../deployments/multisig-comparison.json';
 import proofJson from '../../deployments/testnet-proof.json';
+import type { MultisigComparisonProof } from '../../scripts/lib/multisig-core';
 import {
   extractContractErrorCode,
   type HorizonAccountLike,
@@ -21,6 +23,7 @@ import {
 
 export const deployment = deploymentJson as TestnetDeployment;
 export const proof = proofJson as TestnetProof;
+export const multisigComparison = multisigComparisonJson as MultisigComparisonProof;
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
@@ -64,6 +67,7 @@ export interface HorizonTx {
   successful: boolean;
   ledger: number;
   created_at: string;
+  signatures?: string[];
 }
 
 export function horizonTransaction(hash: string): Promise<HorizonTx> {

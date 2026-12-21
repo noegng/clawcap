@@ -2,7 +2,21 @@
 // Every stamp comes from testnet: a live read (Horizon or Soroban RPC simulation) or a recorded tx hash.
 import { checkIssuerLocked, EXCEEDS_CASE_CAP_ERROR_CODE } from '../../../scripts/lib/verify-core';
 import { describeRejection, DRAIN_STROOPS, OVER_CAP_STROOPS, REPLAY_STROOPS } from '../checks';
-import { deployment, explorer, horizonAccount, horizonTransaction, NetworkError, proof, simulateClawback } from '../stellar';
+import {
+  buildSceneTwoWitnessFacts,
+  buildStoryWitnessFacts,
+  type StoryWitnessFact,
+} from '../multisig-view';
+import {
+  deployment,
+  explorer,
+  horizonAccount,
+  horizonTransaction,
+  multisigComparison,
+  NetworkError,
+  proof,
+  simulateClawback,
+} from '../stellar';
 import { H, W } from './art';
 import type { Cue } from './music';
 import { ATTACK_SCENE, drawScene, SCENES, type AttackAnim, type AttackKind, type Outcome } from './scenes';
@@ -85,15 +99,16 @@ async function issuerStamp(): Promise<Stamp> {
 
 const LIVE_STAMPS: Partial<Record<number, { pending: Stamp; load: () => Promise<Stamp> }>> = {
   2: (() => {
+    const hash = multisigComparison.twoSignatures.txHash;
     const base = {
       tone: 'bad' as const,
-      kicker: 'Without ClawCap · testnet',
-      title: 'Clawback went through',
-      detail: `Plain issuer, UNCAPUSD · tx ${short(proof.baselineAccept101TxHash)}`,
+      kicker: `Without ClawCap · 2/2 ${multisigComparison.assetCode}`,
+      title: '101 went through',
+      detail: `Separate 2-of-2 multisig witness (${multisigComparison.assetCode}): 1 sig ${multisigComparison.oneSignature.result}, 2 sigs took 101 (500 → 399) · tx ${short(hash)}`,
     };
     return {
-      pending: { ...base, meta: 'Checking Horizon…', href: explorer.tx(proof.baselineAccept101TxHash) },
-      load: () => recordedTxStamp(proof.baselineAccept101TxHash, base),
+      pending: { ...base, meta: 'Checking Horizon…', href: explorer.tx(hash) },
+      load: () => recordedTxStamp(hash, base),
     };
   })(),
   4: (() => {
@@ -165,6 +180,7 @@ export function mountStory(onCue: (cue: Cue) => void = () => {}): Story {
   const title = el('caption-title');
   const caption = el('caption-text');
   const attacks = el('attacks');
+  const storyWitness = el('story-witness');
   const ending = el('ending');
   const prev = el<HTMLButtonElement>('prev');
   const next = el<HTMLButtonElement>('next');
@@ -276,6 +292,38 @@ export function mountStory(onCue: (cue: Cue) => void = () => {}): Story {
     else raf = requestAnimationFrame(loop);
   }
 
+  function renderWitness(rows: StoryWitnessFact[] | null): void {
+    if (!rows || rows.length === 0) {
+      storyWitness.replaceChildren();
+      storyWitness.hidden = true;
+      return;
+    }
+    const ul = document.createElement('ul');
+    ul.className = 'story-witness-list';
+    for (const row of rows) {
+      const li = document.createElement('li');
+      const badge = document.createElement('span');
+      badge.className = `witness-badge witness-badge--${row.tone}`;
+      badge.textContent = row.badge;
+      const body = document.createElement('span');
+      body.className = 'witness-detail';
+      body.textContent = row.detail;
+      if (row.link) {
+        const a = document.createElement('a');
+        a.href = row.link.href;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.className = 'witness-link';
+        a.textContent = row.link.label;
+        body.append(' ', a);
+      }
+      li.append(badge, body);
+      ul.append(li);
+    }
+    storyWitness.replaceChildren(ul);
+    storyWitness.hidden = false;
+  }
+
   function go(i: number): void {
     scene = Math.max(0, Math.min(SCENES.length - 1, i));
     sceneStart = performance.now();
@@ -285,6 +333,7 @@ export function mountStory(onCue: (cue: Cue) => void = () => {}): Story {
     attackSeq += 1;
     stampShown = false;
     showStamp(null, '');
+    renderWitness(scene === 2 ? buildSceneTwoWitnessFacts(multisigComparison) : null);
     const info = SCENES[scene]!;
     step.textContent = `${scene + 1} / ${SCENES.length}`;
     title.textContent = info.title;
@@ -327,6 +376,17 @@ export function mountStory(onCue: (cue: Cue) => void = () => {}): Story {
     const untilImpact = Math.max(0, 0.9 - (anim.outcome.at - anim.startedAt));
     window.setTimeout(() => onCue(outcome === 'blocked' ? 'blocked' : 'nosignal'), untilImpact * 1000);
     showStamp(stamp, `attack-${seq}`);
+    const simSummary =
+      result instanceof Error
+        ? `RPC unreachable (${result.message})`
+        : `${describeRejection(result)} · ledger ${result.latestLedger} · ${result.latencyMs} ms`;
+    renderWitness(
+      buildStoryWitnessFacts(kind, multisigComparison, {
+        assetCode: deployment.assetCode,
+        failedTxHash: proof.failedTransactions[kind],
+        simSummary,
+      }),
+    );
     attackButtons.forEach((b) => (b.disabled = false));
     render();
   }
@@ -357,9 +417,15 @@ export function mountStory(onCue: (cue: Cue) => void = () => {}): Story {
 
   // Whole-number scaling keeps every pixel square once there is room for 2× or more.
   function fit(): void {
-    const room = Math.min(comic.parentElement!.clientWidth, Math.max(320, (window.innerHeight - 300) * (W / H)));
+    const parent = comic.parentElement!;
+    const cs = getComputedStyle(parent);
+    const innerWidth = Math.max(
+      280,
+      parent.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+    );
+    const room = Math.min(innerWidth, Math.max(320, (window.innerHeight - 300) * (W / H)));
     const scale = room >= W * 2 ? Math.floor(room / W) : room / W;
-    comic.style.width = `${Math.round(W * scale)}px`;
+    comic.style.width = `${Math.floor(Math.min(innerWidth, W * scale))}px`;
   }
   window.addEventListener('resize', fit);
 

@@ -14,7 +14,7 @@
       <h1 class="visually-hidden">ClawCap — Kofi was paid 100 by mistake. Take it back without touching what he earned.</h1>
       <div class="comic" id="comic">
         <header class="story-bar">
-          <p class="story-brand">ClawCap <span>· Kofi was paid 100 by mistake. Take it back without touching what he earned.</span></p>
+          <p class="story-brand">ClawCap <span>· A bug paid Kofi 100 twice by mistake. Take it back without touching the pay he earned.</span></p>
           <div class="story-actions">
             <button type="button" class="story-sound" id="sound" aria-pressed="true" aria-label="Music and sound effects" title="Music and sound effects">♪ On</button>
             <a class="story-skip" href="#proof">Skip to proof →</a>
@@ -39,6 +39,7 @@
               <strong>Run the script again</strong><span>The case was already used once on testnet</span>
             </button>
           </div>
+          <div class="story-witness" id="story-witness" hidden aria-live="polite"></div>
           <div class="ending" id="ending" hidden>
             <div class="ending-actions">
               <button type="button" id="replay">Replay</button>
@@ -77,6 +78,56 @@
       </p>
       <p class="action-note">Live on Stellar testnet · read-only · no wallet, no keys.</p>
     </header>
+
+    <section class="panel comparison" aria-labelledby="compare-title">
+      <div class="audit-head">
+        <h2 id="compare-title">Plain 2-of-2 multisig vs ClawCap — real testnet witness</h2>
+        <span class="mono panel-sub-inline" id="msig-summary">Checking 4/4 via Horizon…</span>
+      </div>
+      <p class="panel-sub">
+        Same request—<strong>take 101 on a 100 mistake</strong>—compared across separate disposable testnet assets:
+        <code>MSIGUSD</code> (plain 2-of-2 multisig issuer), <code>BONUSD</code> (ClawCap case #42), and
+        <code>UNCAPUSD</code> (single-key issuer below). Multisig checks <em>who</em> signs, not <em>how much</em>.
+      </p>
+      <table class="compare-table">
+        <thead>
+          <tr>
+            <th scope="col">Design &amp; asset</th>
+            <th scope="col">Evidence type</th>
+            <th scope="col">Outcome on 101</th>
+            <th scope="col">Live Horizon check &amp; link</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Plain 2-of-2 (<code>MSIGUSD</code>)<br /><span class="muted-note">1 signature only</span></th>
+            <td>Pre-ledger refusal<br /><span class="muted-note">No tx hash</span></td>
+            <td class="mono">Refused <code>tx_bad_auth</code><br />500 unchanged</td>
+            <td class="mono" id="msig-live-1sig">Checking…</td>
+          </tr>
+          <tr>
+            <th scope="row">Plain 2-of-2 (<code>MSIGUSD</code>)<br /><span class="muted-note">Both signatures (2/2)</span></th>
+            <td>Recorded on-chain tx<br /><span class="muted-note">Separate witness asset</span></td>
+            <td class="mono"><strong>Succeeded · 101 taken</strong><br />500 → 399 MSIGUSD</td>
+            <td class="mono" id="msig-live-2sig">Checking…</td>
+          </tr>
+          <tr>
+            <th scope="row">ClawCap (<code>BONUSD</code>)<br /><span class="muted-note">Both officers, cap 100</span></th>
+            <td>Recorded pre-recovery failed tx<br /><span class="muted-note">+ live post-recovery RPC simulation</span></td>
+            <td class="mono">Refused <code>Error(Contract, #11)</code><br />500 unchanged</td>
+            <td class="mono" id="msig-live-clawcap">Checking…</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="evidence-legend">
+        <strong>Distinguishing assets, states &amp; simulations:</strong>
+        <code>MSIGUSD</code>, <code>UNCAPUSD</code>, and <code>BONUSD</code> are separate testnet assets.
+        Pre-ledger refusals (<code>tx_bad_auth</code>) never enter a ledger—the issuer’s on-chain thresholds are the durable proof.
+        ClawCap’s recorded <code>101</code> and <code>500</code> failures ran <em>before</em> the <code>100</code> recovery; <code>+1</code> ran <em>after</em>.
+        Clicking buttons below runs a read-only Soroban RPC simulation against the <em>post-recovery</em> state (nothing signed).
+        Same check from a terminal: <code>pnpm verify:multisig</code>.
+      </p>
+    </section>
 
     <main class="layout">
       <section class="panel case" aria-labelledby="case-title">
@@ -210,7 +261,8 @@
     <footer class="foot">
       <p>
         Deployed <span class="mono" id="deployed-at"></span> on Stellar testnet · Same checks from a terminal:
-        <code>pnpm verify</code> · <a href="https://github.com/noegng/clawcap" target="_blank" rel="noopener">Source</a>
+        <code>pnpm verify</code> and <code>pnpm verify:multisig</code> ·
+        <a href="https://github.com/noegng/clawcap" target="_blank" rel="noopener">Source</a>
       </p>
     </footer>
 
