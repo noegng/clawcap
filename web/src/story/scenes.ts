@@ -113,7 +113,7 @@ export const SCENES: readonly SceneInfo[] = [
   {
     title: 'No back door',
     caption:
-      'The issuer’s master key goes into the shredder. With master_weight at zero and no active signers, nobody can skip ClawCap with a Classic clawback.',
+      'Even the company that paid Kofi has to go through ClawCap to take money back. The limit still applies.',
     objective: 'LOCK THE ISSUER',
     cues: [[0.3, 'whoosh'], [2, 'shred']],
     alt: 'A golden master key floats out of the tower into a shredder and comes out as strips while Kofi’s four gold coins stay shielded.',
