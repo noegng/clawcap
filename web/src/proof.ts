@@ -317,7 +317,7 @@ async function runVerification(): Promise<void> {
 
   if (networkFailures) {
     el('banner-text').textContent =
-      'Some Stellar testnet endpoints could not be reached. Results above are incomplete, not negative. Check your connection and retry.';
+      'Some Stellar testnet endpoints could not be reached. Missing results are not refusals. Check your connection and retry.';
     banner.hidden = false;
   }
   runButton.disabled = false;

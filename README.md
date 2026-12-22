@@ -17,9 +17,7 @@ Kofi earned 400 delivering orders. Payroll sent him 100 extra by mistake. Two pe
 | Two signatures on each transaction | [100 removed](https://stellar.expert/explorer/testnet/tx/45a984563a4c25e6722bb5bdc6149b0955c508ddc7ff0ee5fdfe23813cbbd997) | [Another 100 removed](https://stellar.expert/explorer/testnet/tx/60f7467b853317736de03b9dfc46aa7b511802871d80d8f83d9efcf227ec8f70) | **300** |
 | ClawCap · case #42, cap 100 | [100 removed](https://stellar.expert/explorer/testnet/tx/bdefb89352c3143686828b4247bd47129983d35f5316921d8c96ed7f3b1ad4cf) | 100 refused in simulation | **400** |
 
-Choose **Take 100 again**. The comic simulates a fresh request on the exhausted case. The two withdrawals above are distinct signed transactions on a separate testnet asset. No wallet action is required.
-
-In the last panel, open **Try 60 + 60**. The first 60 leaves only 40 available. The next 60 fails. Both receipts come from a separate testnet case.
+In the comic, choose **Take 100 again** to simulate a fresh request on the spent case. The two withdrawals in the first row are signed transactions on a separate testnet asset.
 
 ## Who it’s for
 
@@ -45,7 +43,7 @@ flowchart LR
 
 The [setup script](scripts/setup-and-demo.ts) makes ClawCap the administrator of the Stellar Asset Contract, then disables the original issuer’s master key and leaves no active signers. The [Soroban contract](contracts/clawcap/src/lib.rs) has no upgrade, mint or admin replacement function. Its `require_auth()` checks enforce the three separate roles.
 
-The deployed policy also limits the sum of caps of cases **opened** for one account to 200 BONUSD in any rolling window of 17,280 ledgers (~1 day). Opening a case consumes that opening allowance immediately even if the officers never execute it; cases opened in earlier windows remain executable until their `expiry_ledger` (no maximum expiry is enforced on-chain). See the [contract interface and error codes](CONTRACTS.md).
+One case has one cap. Support can also open cases worth up to 200 BONUSD in total for one account in any window of 17,280 ledgers (about a day). That window limits case openings, not withdrawals: a case opened earlier stays executable until its `expiry_ledger`, and the contract sets no maximum expiry. See the [contract interface and error codes](CONTRACTS.md).
 
 ## How to run
 
@@ -58,7 +56,7 @@ pnpm install --frozen-lockfile
 pnpm verify
 ```
 
-The [verifier](scripts/verify-demo.ts) checks the public files for secrets, reads the issuer lock and asset administrator, confirms Kofi’s recovery and balance, simulates another 100 and boundary amounts, re-checks the 60 + 60 cumulative witness, and compares the plain issuer’s result.
+The [verifier](scripts/verify-demo.ts) reads the issuer lock and asset administrator, confirms Kofi’s recovery and balance, then simulates another 100. It also checks the comparison issuer and scans the public files for secrets.
 
 | Task | Command |
 |---|---|
@@ -94,11 +92,10 @@ Two teams report the same payment under different ticket IDs. The first report r
 
 ## Verify on Stellar
 
-The [repeated correction receipts](deployments/repeated-correction.json) identify the comparison issuer and both transactions. The verifier checks the signatures, amounts, recipient account and remaining balance. The comparison below uses separate issuers for the single-request boundary cases.
+The [repeated correction receipts](deployments/repeated-correction.json) identify the comparison issuer and both withdrawals. The details below cover the boundary cases.
 
 <details>
 <summary>Transaction history, issuer lock and individual amount checks</summary>
-
 
 **All seven transactions below were signed and recorded on Stellar testnet**, including the failed attempts. The first row uses a separate token to show what happens without ClawCap. The remaining rows use BONUSD.
 
@@ -112,39 +109,28 @@ The [repeated correction receipts](deployments/repeated-correction.json) identif
 | Officers request one more unit | Rejected · 400 remains | [`de337684…e2fc67`](https://stellar.expert/explorer/testnet/tx/de3376844ef334f41539471522724a76a07ce42db5f12ca51494912323e2fc67) |
 | An executor tries to open another case | Rejected · wrong role | [`a35a2c08…188f13`](https://stellar.expert/explorer/testnet/tx/a35a2c0810bdcbfbede07a634d73112466c7dddd85c83de58fe654d79d188f13) |
 
-**Check the extra unit.** The [successful recovery](https://horizon-testnet.stellar.org/transactions/bdefb89352c3143686828b4247bd47129983d35f5316921d8c96ed7f3b1ad4cf) appears at ledger 6356814. The [next attempt](https://horizon-testnet.stellar.org/transactions/de3376844ef334f41539471522724a76a07ce42db5f12ca51494912323e2fc67) shows `successful: false` at ledger 6356815. On 20 December 2026 UTC, RPC diagnostics confirmed `Error(Contract, #11)` (`ExceedsCaseCap`) for all three over-limit requests.
-
-**What happens when you click?** The [comic](web/src/stellar.ts) runs a read-only simulation against the case after the recovery. Your click creates no transaction. “Recorded refusal” opens the corresponding signed example. The 101 and 500 attempts were recorded before the recovery, and the extra unit after it.
+RPC diagnostics confirmed `Error(Contract, #11)` (`ExceedsCaseCap`) for the three over-limit requests on 20 December 2026 UTC. The [comic](web/src/stellar.ts) runs its own read-only simulation, so your click creates no transaction.
 
 **Why is there no transaction for the Classic bypass?** The network rejected the locked issuer’s direct clawback with `tx_bad_auth` before ledger inclusion. Check the [issuer account](https://horizon-testnet.stellar.org/accounts/GA5X5NT5BKE2D2BL66Z4E7IXDL2VIWGVOARCPSXS46T7HTXJLOMXX6GY) for the zero master weight and absence of active signers.
 
 [Contract on Stellar Expert](https://stellar.expert/explorer/testnet/contract/CA5M4QKCG4PETEIHOQKBITO7DPGCEHAUQZ3FVIXRYTZ3EMW3D657HJCH) · [Deployment details](deployments/testnet.json) · [Transaction hashes and balances](deployments/testnet-proof.json)
 
-## Plain 2-of-2 multisig vs ClawCap
+### Plain 2-of-2 multisig
 
-We also tested a single request of 101 on a disposable testnet asset, `MSIGUSD`, whose issuer has its master key disabled and two signers of weight 1 with every threshold at 2.
+A separate asset, `MSIGUSD`, needs two signatures for every operation. One signature was refused before reaching a ledger. With both, the issuer [took 101 to correct a mistake of 100](https://stellar.expert/explorer/testnet/tx/9597b1c02507a8d5bba0e596ebcb8f19a133cde6e390fc35e696c7eebf29c2d7), leaving 399. ClawCap refused the same amount on its own asset, `BONUSD`.
 
-| Same request: take 101 on a 100 mistake | Result | Evidence |
-|---|---|---|
-| Plain 2-of-2, one signature | Refused `tx_bad_auth` · 500 remains | Never reaches a ledger; the issuer’s [thresholds and signers](https://horizon-testnet.stellar.org/accounts/GDAVSHFK2E5PAYPVSOCJZFJBMUFIFTF74ZE4RCEKMSOKA24DVAXW3SNS) show why |
-| Plain 2-of-2, both signatures | **Succeeded · 500 → 399** | [`9597b1c0…29c2d7`](https://stellar.expert/explorer/testnet/tx/9597b1c02507a8d5bba0e596ebcb8f19a133cde6e390fc35e696c7eebf29c2d7) |
-| ClawCap, both officers, case capped at 100 | Refused `Error(Contract, #11)` · 500 remains | [`d104ea21…f9384e`](https://stellar.expert/explorer/testnet/tx/d104ea219e827d95c43c0add4b72f36ebc2161ff036acdc5f3963ec39ef9384e) |
+`pnpm verify:multisig` checks [the recorded comparison](deployments/multisig-comparison.json) on Horizon without keys. `pnpm compare:multisig` records a new one on disposable testnet accounts.
 
-Check it without keys: `pnpm verify:multisig` reads [the recorded comparison](deployments/multisig-comparison.json) and confirms the 2-of-2 configuration, the 101 clawback and its two signatures, the live 399 balance and the failed ClawCap transaction on Horizon. To record a fresh comparison on new disposable testnet accounts, run `pnpm compare:multisig`. Its Horizon URL and network passphrase are fixed to testnet; it keeps the generated keys in memory and never prints or writes them.
+### Two partial recoveries
 
-**Reading the comparison.** The single-signature refusal happens before ledger inclusion, so it has no transaction hash; the on-chain thresholds are the durable proof. ClawCap’s 101 refusal was recorded on its own `BONUSD` asset (pre-recovery), not on `MSIGUSD` or `UNCAPUSD`. The live simulations use the case after the first recovery.
-
-## Cumulative cap (60 accepted, second 60 refused)
-
-To verify that ClawCap enforces a cumulative limit across partial recoveries—not only a single-request ceiling—we recorded a separate disposable testnet witness on `FRACUSD` ([contract `CDRL2U…MBNN`](https://stellar.expert/explorer/testnet/contract/CDRL2UMBI7FAKWFZW5U2IXKKD72JBARDHN3UWMBC4Z3SK7YCS4R7MBNN), distinct from the main `BONUSD` deployment). On a case capped at 100, a first recovery of 60 succeeded (`500 → 440`, [`3870cb0d…91880a`](https://stellar.expert/explorer/testnet/tx/3870cb0d679201406e4802bd6628f74373bf6b99fe3976dddd604e3e4a91880a)) and a second 60 was rejected with `Error(Contract, #11)` while keeping the balance at 440 ([`e5777044…7bdeb0`](https://stellar.expert/explorer/testnet/tx/e57770445f3156aa776e4df2614689a0c1481134c2862969f72a983bbb7bdeb0)). Verify without keys via `pnpm verify:fractional` (or record a fresh disposable run with `pnpm demo:fractional`).
+On a case capped at 100, [a first recovery of 60 succeeded](https://stellar.expert/explorer/testnet/tx/3870cb0d679201406e4802bd6628f74373bf6b99fe3976dddd604e3e4a91880a) and [a second 60 was refused](https://stellar.expert/explorer/testnet/tx/e57770445f3156aa776e4df2614689a0c1481134c2862969f72a983bbb7bdeb0), leaving 440 of 500. This run uses another asset, `FRACUSD`, and a [separate contract](https://stellar.expert/explorer/testnet/contract/CDRL2UMBI7FAKWFZW5U2IXKKD72JBARDHN3UWMBC4Z3SK7YCS4R7MBNN). Check it with `pnpm verify:fractional`, or record a new run with `pnpm demo:fractional`.
 
 </details>
 
 ## Design choices and next steps
 
-- **Duplicate case for the same payout:** `case_id` is opaque on-chain, so opening a second case for the same payment remains possible if `opener` and both executors bypass client checks. [`examples/payment-reference`](examples/payment-reference/) shows client-side deterministic deduplication by `(network, txHash, operationIndex)`.
-- **Rolling window caps case openings, not daily executions:** `max_window_cap` (`200 BONUSD`) bounds the sum of caps of cases **opened** for one account over `17,280` ledgers (~1 day). Because `open_case` enforces no maximum `expiry_ledger`, cases opened in earlier windows remain executable until their `expiry_ledger`.
-- **Clawback burns tokens, no mint:** `sac.clawback()` destroys tokens in place rather than transferring them, and this minimal contract intentionally omits `mint`, `freeze`, `set_admin`, and `upgrade`.
+- **Duplicate cases:** the contract sees only a case ID, so Support could open two cases for one payment. The [payroll example](examples/payment-reference/) catches that before signing, using the network, transaction hash and operation index.
+- **No way to undo a recovery:** `sac.clawback()` burns the tokens, and this contract cannot mint replacements.
 - **Already-spent funds:** Clawback can only burn tokens still in the holder’s account; any shortfall requires an off-chain repayment flow.
 - **Separate deploy and `init`:** `init` is called after deployment rather than in a Soroban `__constructor`. Deployers must verify `get_config()` matches the expected roles and bounds before calling `sac.set_admin(clawcap)` and locking the Classic issuer key.
 

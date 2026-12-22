@@ -97,7 +97,7 @@ export const SCENES: readonly SceneInfo[] = [
   {
     title: 'The right way',
     caption:
-      'Rewind. Support opens one correction case (#42) for this mistaken payout, capped at 100 BONUSD. Finance and Compliance both turn their keys (2 of 2). ClawCap recovers the 100 and burns it. Kofi keeps 400.',
+      'Rewind. This time, the mistake gets its own case with a limit of 100. Two people approve. ClawCap takes back the extra 100, and Kofi keeps 400.',
     objective: 'RECOVER THE DUPLICATE',
     cues: [[0.9, 'key'], [1.8, 'key'], [2, 'whoosh'], [3.3, 'grab'], [4.3, 'burn'], [5.1, 'win']],
     alt: 'A cyan shield covers Kofi’s four gold coins. Finance and Compliance turn their keys, the ClawCap limiter turns green, and the claw lifts and burns only the pink coin.',

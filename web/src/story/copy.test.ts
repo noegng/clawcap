@@ -48,7 +48,9 @@ describe('comic hook', () => {
     const recovery = SCENES[RECOVERY_SCENE]!;
     expect(recovery.title).toMatch(/right way/i);
     expect(recovery.caption).toMatch(/100/);
-    expect(recovery.caption).toMatch(/2 of 2/i);
+    expect(recovery.caption).toContain('Two people approve.');
+    expect(recovery.caption).toContain('its own case with a limit of 100');
+    expect(recovery.caption).not.toMatch(/BONUSD|#42|2 of 2|Compliance/);
     expect(recovery.caption).toMatch(/400/);
     expect(recovery.caption).not.toMatch(OVERCLAIM);
     expect(recovery.stampAt).toBeDefined();
@@ -193,12 +195,13 @@ describe('case vs payment distinction (P1)', () => {
 
     const masthead = between('class="masthead"', '</header>');
     expect(masthead).not.toMatch(/lose at most 200|at most 200 a day|200 a day/i);
-    expect(masthead).toMatch(/newly opened case caps/i);
-    expect(masthead).toMatch(/executable until expiry/i);
+    // The opening screen stays free of ledger jargon; the exact window rule lives in the limits section.
+    expect(masthead).not.toMatch(/master_weight|ledgers|rolling/i);
 
     const limits = between('class="limits"', '</section>');
     expect(limits).toMatch(/open new cases up to 200 in total caps/i);
     expect(limits).toMatch(/executable until expiry/i);
+    expect(limits).toMatch(/17,280 ledgers/);
   });
 
   it('avoids ambiguous "paid 100 twice" phrasing in index.html meta description and masthead (P0-3)', () => {

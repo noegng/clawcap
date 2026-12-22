@@ -146,9 +146,8 @@ button.primary:hover:not(:disabled) {
   margin: 0 auto;
   padding: 2rem 1.25rem;
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  gap: 1.5rem;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
 }
 
 .panel {
@@ -514,6 +513,28 @@ tbody th {
 }
 .comparison {
   margin: 0.75rem 0 0;
+}
+#proof-technical {
+  max-width: 1160px;
+  margin: 0 auto 2rem;
+  padding: 0 1.25rem;
+}
+#proof-technical > .panel {
+  margin: 0.75rem 0 0;
+}
+.other-amounts {
+  margin: 0.75rem 0;
+}
+.other-amounts > summary {
+  width: fit-content;
+  padding: 0.625rem 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.other-amounts .sim-controls {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 0.75rem;
 }
 .panel-sub-inline {
   font-size: 0.875rem;
