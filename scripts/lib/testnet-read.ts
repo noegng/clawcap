@@ -176,6 +176,23 @@ export class DeploymentReader {
     });
   }
 
+  /** A failed `open_case` on this contract signed by `source`, for this holder, whatever its case ID. */
+  async assertOpenCaseRefusedFrom(hash: string, source: string): Promise<void> {
+    const [op, ...rest] = await this.operations(hash);
+    const call = (op?.parameters ?? []).map((parameter) => parameter.value);
+    const expected = [
+      new Address(this.deployed.clawcapContractId).toScVal(),
+      xdr.ScVal.scvSymbol('open_case'),
+    ].map((value) => value.toXDR('base64'));
+    const holder = new Address(this.deployed.holderPublicKey).toScVal().toXDR('base64');
+    if (
+      !op || rest.length > 0 || op.type !== 'invoke_host_function' || op.transaction_successful !== false ||
+      op.source_account !== source || call[0] !== expected[0] || call[1] !== expected[1] || call[3] !== holder
+    ) {
+      throw new Error(`open_case ${hash}: not a refused call by ${source}`);
+    }
+  }
+
   assertClawback(
     hash: string,
     clawback: { caseIdHex: string; amount: bigint; successful: boolean },

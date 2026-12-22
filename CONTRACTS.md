@@ -3,7 +3,7 @@
 ## 1. Soroban Contract: `clawcap` (`contracts/clawcap`)
 
 ### Roles & Immutability
-- `sac: Address` — Stellar Asset Contract address of the regulated asset (`BONUSD`).
+- `sac: Address` — Stellar Asset Contract address of the regulated asset (`PAYUSD`, `BONUSD` or `FRACUSD` in the testnet records).
 - `opener: Address` — Opens bounded clawback cases. **Cannot** execute clawbacks.
 - `executor_a: Address`, `executor_b: Address` — Must both authorize (`require_auth()`) every `execute_clawback`. **Cannot** open cases.
 - Invariant at `init`: `opener != executor_a`, `opener != executor_b`, `executor_a != executor_b`.
@@ -65,12 +65,16 @@ pub struct Case {
    - Updates `case.used += amount` BEFORE calling SAC (checks-effects-interactions).
    - Calls `token::StellarAssetClient::new(&env, &config.sac).clawback(&case.target, &amount)`.
    - Emits event `("clawback_executed", case_id, case.target) -> (amount, case.used, case.cap)`.
+
+### Operating notes
+- **Storage lifetime.** Each write extends entries to about 30 days (`TTL_EXTEND_TO`). A case with a later `expiry_ledger` that nobody touches will be archived before it expires and must be restored (`restoreFootprint`) or extended. The testnet records were extended to about 100 days by separate transactions.
+- **Window history.** `Window(target)` keeps one `(ledger, cap)` entry per case opened for that account in the current window. Only the opener can add entries, but many small cases make that list, and the cost of `open_case`, grow linearly.
 4. `get_config(env: Env) -> Result<Config, ClawCapError>`
 5. `get_case(env: Env, case_id: BytesN<32>) -> Result<Case, ClawCapError>`
 
 ### Build & Reproducible Wasm
 - **Prerequisites:** `stellar-cli` 30+ (tested with `30.1.0`), Rust `1.99.1`, and target `wasm32v1-none` (`rustup target add wasm32v1-none`). `soroban-sdk` 30.1.0 requires `stellar contract build` rather than raw `cargo build --target wasm32v1-none --release`.
-- **Reproducible build:** the Wasm built from this repo (`target/wasm32v1-none/release/clawcap.wasm`, 8,073 bytes) has SHA-256 `8a7515760b44d4a746e46c9c22f0da6bdbb9ff5e1f19d0a683c77d0330a2b19e`, identical to the deployed contract (`CA5M4QKCG4PETEIHOQKBITO7DPGCEHAUQZ3FVIXRYTZ3EMW3D657HJCH`).
+- **Reproducible build:** the Wasm built from this repo (`target/wasm32v1-none/release/clawcap.wasm`, 8,073 bytes) has SHA-256 `8a7515760b44d4a746e46c9c22f0da6bdbb9ff5e1f19d0a683c77d0330a2b19e`, identical to the three deployed contracts: `CDXBXS6QTVRWKK4HK3RL4ILYKQNGI4XE5EVXW5NJQCIPQ3L3VIL2LDK7` (PAYUSD), `CA5M4QKCG4PETEIHOQKBITO7DPGCEHAUQZ3FVIXRYTZ3EMW3D657HJCH` (BONUSD) and `CCVRNQCHY6RFYEZEKP6FBBTWXIMMDZ3OEANB3VJDKSSAYHBPJQ7QMGQ7` (FRACUSD).
 - **Verify:**
   ```bash
   stellar contract build
@@ -80,6 +84,16 @@ pub struct Case {
   ```
 
 ## 2. Deployment & Proof Artifacts (`deployments/`)
+
+All files are public testnet records with no secrets. `pnpm verify` reads all of them except `multisig-comparison.json`, which `pnpm verify:multisig` checks.
+
+| File | What it records | Written by |
+|---|---|---|
+| `payment-case.json` | The duplicate-payment case shown in the comic (`PAYUSD`): payments, case opened from the duplicate payment, refused 500, recovery of 100, refused second 100, refused second ticket (`#6`). | `pnpm demo:payment-case` |
+| `fractional-correction.json` | A cap of 100 used as 60, then a second 60 refused (`FRACUSD`). | `pnpm demo:fractional` |
+| `repeated-correction.json` | The same 100 withdrawn twice from a 2-of-2 multisig issuer, with no ClawCap. | `pnpm compare:multisig` |
+| `multisig-comparison.json` | A 2-of-2 multisig issuer: one signature refused, two signatures take 101. | `pnpm compare:multisig` |
+| `testnet.json`, `testnet-proof.json` | The first deployment (`BONUSD`, case #42), described below. | `pnpm demo:setup` |
 
 ### `deployments/testnet.json` (public, no secrets)
 ```json

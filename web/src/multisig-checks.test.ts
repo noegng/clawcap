@@ -86,6 +86,7 @@ describe('evaluateMultisigTwoSigState', () => {
 describe('buildStoryWitnessFacts', () => {
   it('distinguishes assets, states, and simulations for the typo (101) comparison', () => {
     const rows = buildStoryWitnessFacts('typo', witness, {
+      outcome: 'blocked',
       assetCode: 'BONUSD',
       failedTxHash: CLAWCAP_TX,
       simSummary: 'Error(Contract, #11) ExceedsCaseCap · ledger 6370000',
@@ -108,6 +109,7 @@ describe('buildStoryWitnessFacts', () => {
 
   it('distinguishes pre-recovery (drain) and post-recovery (replay) recorded refusals', () => {
     const drain = buildStoryWitnessFacts('drain', witness, {
+      outcome: 'blocked',
       assetCode: 'BONUSD',
       failedTxHash: '6'.repeat(64),
       simSummary: 'Error(Contract, #11)',
@@ -115,10 +117,20 @@ describe('buildStoryWitnessFacts', () => {
     expect(drain[1]!.detail).toMatch(/pre-recovery/i);
 
     const replay = buildStoryWitnessFacts('replay', witness, {
+      outcome: 'blocked',
       assetCode: 'BONUSD',
       failedTxHash: 'e'.repeat(64),
       simSummary: 'Error(Contract, #11)',
     });
     expect(replay[1]!.detail).toMatch(/post-recovery/i);
+  });
+
+  it('shows the live simulation as a success only when testnet refused', () => {
+    const tone = (outcome: 'blocked' | 'allowed' | 'network' | 'inconclusive') =>
+      buildStoryWitnessFacts('drain', witness, { outcome, assetCode: 'PAYUSD', failedTxHash: '6'.repeat(64), simSummary: 'RPC unreachable (timeout)' })[0]!.tone;
+    expect(tone('blocked')).toBe('good');
+    expect(tone('allowed')).toBe('bad');
+    expect(tone('network')).toBe('neutral');
+    expect(tone('inconclusive')).toBe('neutral');
   });
 });

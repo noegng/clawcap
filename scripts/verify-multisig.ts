@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Horizon } from '@stellar/stellar-sdk';
+import { Horizon, xdr } from '@stellar/stellar-sdk';
 import { checkMultisigComparisonProof, checkTwoOfTwoIssuer, type MultisigComparisonProof } from './lib/multisig-core.js';
 import { getAssetBalanceStroops, type HorizonAccountLike } from './lib/verify-core.js';
 
@@ -31,8 +31,11 @@ async function main(): Promise<void> {
       const tx = await horizon.transactions().transaction(proof.twoSignatures.txHash).call();
       if (!tx.successful || tx.signatures.length < 2) throw new Error('transaction missing, failed or under-signed');
       const ops = await horizon.operations().forTransaction(tx.hash).call();
-      const op = ops.records[0] as unknown as { type: string; amount?: string; from?: string };
-      if (op.type !== 'clawback' || op.amount !== '101.0000000' || op.from !== proof.holderPublicKey) {
+      const op = ops.records[0] as unknown as { type: string; amount?: string; from?: string; asset_code?: string; asset_issuer?: string };
+      if (
+        ops.records.length !== 1 || op.type !== 'clawback' || op.amount !== '101.0000000' || op.from !== proof.holderPublicKey ||
+        op.asset_code !== proof.assetCode || op.asset_issuer !== proof.issuerPublicKey
+      ) {
         throw new Error(`unexpected operation ${JSON.stringify(op)}`);
       }
       const live = getAssetBalanceStroops(
@@ -46,6 +49,13 @@ async function main(): Promise<void> {
     ['ClawCap refused the same 101 on its 100 case (recorded failed tx)', async () => {
       const tx = await horizon.transactions().transaction(proof.clawcapReference.failedTxHash).call();
       if (tx.successful) throw new Error('ClawCap reference transaction unexpectedly succeeded');
+      const ops = await horizon.operations().forTransaction(tx.hash).call();
+      const op = ops.records[0] as unknown as { type: string; parameters?: { value: string }[] };
+      // The full decode (contract, case, amount) is in pnpm verify; here: one contract call to execute_clawback.
+      const fn = xdr.ScVal.scvSymbol('execute_clawback').toXDR('base64');
+      if (ops.records.length !== 1 || op.type !== 'invoke_host_function' || op.parameters?.[1]?.value !== fn) {
+        throw new Error('the reference is not a single execute_clawback call');
+      }
       return `tx=${tx.hash} ledger=${tx.ledger_attr} successful=false (${proof.clawcapReference.error}, run pnpm verify for the live simulation)`;
     }],
   ];

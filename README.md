@@ -47,7 +47,7 @@ flowchart LR
 
 The [setup script](scripts/setup-and-demo.ts) makes ClawCap the administrator of the Stellar Asset Contract, then disables the original issuer’s master key and leaves no active signers. The [Soroban contract](contracts/clawcap/src/lib.rs) has no upgrade, mint, freeze or admin replacement function. Its `require_auth()` checks enforce the three separate roles.
 
-One case has one cap. Support can also open cases worth up to 200 BONUSD in total for one account in any window of 17,280 ledgers (about a day). That window limits case openings, not withdrawals: a case opened earlier stays executable until its `expiry_ledger`, and the contract sets no maximum expiry. See the [contract interface and error codes](CONTRACTS.md).
+One case has one cap. Support can also open cases worth up to 200 units in total for one account in any window of 17,280 ledgers (about a day). That window limits case openings, not withdrawals: a case opened earlier stays executable until its `expiry_ledger`, and the contract sets no maximum expiry. See the [contract interface and error codes](CONTRACTS.md).
 
 ## How to run
 
@@ -73,16 +73,16 @@ The [verifier](scripts/verify-demo.ts) decodes each receipt (contract, function,
 
 Rebuilding the Wasm requires `stellar-cli` 30+ (tested with `30.1.0`), Rust `1.99.1` (another compiler version can produce a different hash), and the `wasm32v1-none` target (`rustup target add wasm32v1-none`).
 
-**Reproducible build:** the Wasm built from this repo has SHA-256 `8a7515760b44d4a746e46c9c22f0da6bdbb9ff5e1f19d0a683c77d0330a2b19e`, identical to the deployed contract (`CA5M4QKCG4PETEIHOQKBITO7DPGCEHAUQZ3FVIXRYTZ3EMW3D657HJCH`). CI rebuilds it with Rust 1.99.1 and Stellar CLI 30.1.0 and fails if the hash differs. Verify locally:
+**Reproducible build:** the Wasm built from this repo has SHA-256 `8a7515760b44d4a746e46c9c22f0da6bdbb9ff5e1f19d0a683c77d0330a2b19e`, identical to the three deployed ClawCap contracts, including the duplicate-payment one (`CDXBXS6QTVRWKK4HK3RL4ILYKQNGI4XE5EVXW5NJQCIPQ3L3VIL2LDK7`). CI rebuilds it with Rust 1.99.1 and Stellar CLI 30.1.0 and fails if the hash differs. Verify locally:
 
 ```bash
 stellar contract build
 shasum -a 256 target/wasm32v1-none/release/clawcap.wasm
-stellar contract fetch --id CA5M4QKCG4PETEIHOQKBITO7DPGCEHAUQZ3FVIXRYTZ3EMW3D657HJCH --network testnet --out-file /tmp/deployed-clawcap.wasm
+stellar contract fetch --id CDXBXS6QTVRWKK4HK3RL4ILYKQNGI4XE5EVXW5NJQCIPQ3L3VIL2LDK7 --network testnet --out-file /tmp/deployed-clawcap.wasm
 shasum -a 256 /tmp/deployed-clawcap.wasm
 ```
 
-The duplicate-payment case expires at ledger 8105552, about 100 days after it was recorded. The earlier BONUSD case expires at ledger 6956810, around 24 January 2027; from then on, `pnpm verify` expects the expiry refusal there. Testnet resets can invalidate these records and RPC diagnostics expire. To create a fresh deployment, build the release Wasm with `stellar contract build` and run `pnpm demo:setup`. This replaces the local deployment files.
+The duplicate-payment case expires at ledger 8105552, about 100 days after it was recorded. The earlier BONUSD case expires at ledger 6956810, around 24 January 2027; from then on, `pnpm verify` expects the expiry refusal there. Testnet resets can invalidate these records and RPC diagnostics expire. To create a fresh deployment, build the release Wasm with `stellar contract build` and run `pnpm demo:setup` (the BONUSD records) and `pnpm demo:payment-case` (the duplicate-payment case shown in the comic). Each replaces its own deployment file.
 
 ### Connect a payroll app
 

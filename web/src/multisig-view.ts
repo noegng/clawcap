@@ -68,13 +68,18 @@ export function buildSceneTwoWitnessFacts(witness: MultisigComparisonProof): Sto
   ];
 }
 
+/** Green only when testnet actually refused; an unreachable or unclear simulation stays neutral. */
+function simulationTone(outcome: Outcome): StoryWitnessFact['tone'] {
+  return outcome === 'blocked' ? 'good' : outcome === 'allowed' ? 'bad' : 'neutral';
+}
+
 export function buildRepeatAttackWitness(ctx: {
   outcome: Outcome;
   assetCode: string;
   simSummary: string;
   refusedTxHash: string;
 }): StoryWitnessFact[] {
-  const tone = ctx.outcome === 'blocked' ? 'good' : ctx.outcome === 'allowed' ? 'bad' : 'neutral';
+  const tone = simulationTone(ctx.outcome);
   return [
     {
       tone,
@@ -93,13 +98,13 @@ export function buildRepeatAttackWitness(ctx: {
 export function buildStoryWitnessFacts(
   kind: AttackKind,
   witness: MultisigComparisonProof,
-  ctx: { assetCode: string; failedTxHash: string; simSummary: string },
+  ctx: { outcome: Outcome; assetCode: string; failedTxHash: string; simSummary: string },
 ): StoryWitnessFact[] {
   const phase = kind === 'replay' ? 'post-recovery' : 'pre-recovery';
   const amountLabel = kind === 'drain' ? '500' : kind === 'typo' ? '101' : '+1';
   const rows: StoryWitnessFact[] = [
     {
-      tone: 'good',
+      tone: simulationTone(ctx.outcome),
       badge: 'Live simulation',
       detail: `Read-only RPC against post-recovery ${ctx.assetCode} (nothing signed): ${ctx.simSummary}.`,
     },

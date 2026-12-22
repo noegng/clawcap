@@ -115,6 +115,12 @@ async function main(): Promise<void> {
       ]);
       return [typo, drain, replay].join(' ');
     }],
+    ['Case #42: an officer could not open a case', async () => {
+      const hash = /[0-9a-f]{64}/i.exec(proof.rejectExecutorOpenCaseError)?.[0];
+      if (!hash) throw new Error('no transaction recorded for the wrong-role attempt');
+      await kofi.assertOpenCaseRefusedFrom(hash, deployment.executorAPublicKey);
+      return `tx=${hash}`;
+    }],
     ['Case #42: the live contract still refuses 101, another 100 and 1 more (simulation)', async () => {
       const refusals = await Promise.all(
         ['101', '100', '1'].map((amount) => kofi.assertClawbackRefusedNow(proof.caseIdHex, units(amount))),
@@ -163,6 +169,12 @@ async function main(): Promise<void> {
       if (!liveCase.valid) throw new Error(liveCase.reason);
       const secondAmount = BigInt(second.amountStroops);
       await Promise.all([
+        split.assertOpenCase(fractional.openCase.txHash, {
+          caseIdHex,
+          cap: BigInt(fractional.caseCapStroops),
+          expiryLedger: fractional.openCase.expiryLedger,
+          successful: true,
+        }),
         split.assertClawback(firstClawback.txHash, {
           caseIdHex,
           amount: BigInt(firstClawback.amountStroops),

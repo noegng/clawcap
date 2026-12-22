@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p examples/payment-reference/tsconfig.json --noEmit",
     "test": "vitest run",
     "build:contract": "stellar contract build",
     "demo:setup": "tsx scripts/setup-and-demo.ts",

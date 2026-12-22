@@ -516,6 +516,7 @@ export function mountStory(onCue: (cue: Cue) => void = () => {}): Story {
             refusedTxHash: payment.secondRecovery.failedTxHash,
           })
         : buildStoryWitnessFacts(kind, multisigComparison, {
+            outcome,
             assetCode: payment.assetCode,
             failedTxHash: payment.wholeBalance.failedTxHash,
             simSummary,
