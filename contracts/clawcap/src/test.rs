@@ -1,9 +1,10 @@
 #![cfg(test)]
 extern crate std;
 
-use super::{Case, ClawCap, ClawCapClient, ClawCapError, Config};
+use super::{Case, ClawCap, ClawCapClient, ClawCapError, Config, DataKey, TTL_EXTEND_TO};
 use soroban_sdk::{
     testutils::{
+        storage::{Instance as _, Persistent as _},
         Address as _, AuthorizedFunction, AuthorizedInvocation, Events as _, IssuerFlags,
         Ledger as _, MockAuth, MockAuthInvoke,
     },
@@ -617,5 +618,66 @@ fn calls_before_init_fail_not_initialized() {
     assert_eq!(
         s.clawcap.try_get_case(&id),
         Err(Ok(ClawCapError::NotInitialized))
+    );
+}
+
+// ---------------------------------------------------------------- storage lifetime and scope
+
+/// Archived entries would make a case unreadable until someone restores it.
+#[test]
+fn opening_and_recovering_keep_the_case_and_config_alive() {
+    let s = setup();
+    let id = case_id(&s.env, 1);
+    let ttls = || {
+        s.env.as_contract(&s.clawcap_id, || {
+            let persistent = s.env.storage().persistent();
+            (
+                s.env.storage().instance().get_ttl(),
+                persistent.get_ttl(&DataKey::Case(id.clone())),
+                persistent.get_ttl(&DataKey::Window(s.holder.clone())),
+            )
+        })
+    };
+
+    s.clawcap
+        .open_case(&id, &s.holder, &100, &(START_LEDGER + TTL_EXTEND_TO));
+    assert_eq!(ttls(), (TTL_EXTEND_TO, TTL_EXTEND_TO, TTL_EXTEND_TO));
+
+    let elapsed = TTL_EXTEND_TO - 100;
+    s.env.ledger().set_sequence_number(START_LEDGER + elapsed);
+    s.clawcap.execute_clawback(&id, &60);
+    assert_eq!(ttls(), (TTL_EXTEND_TO, TTL_EXTEND_TO, 100));
+}
+
+/// The documented limit of the design: caps are per case, and nothing on-chain links two cases.
+#[test]
+fn a_second_case_for_the_same_holder_can_take_more() {
+    let s = setup();
+    let (first, second) = (case_id(&s.env, 1), case_id(&s.env, 2));
+    s.clawcap.open_case(&first, &s.holder, &100, &expiry());
+    s.clawcap.execute_clawback(&first, &100);
+    s.clawcap.open_case(&second, &s.holder, &50, &expiry());
+    s.clawcap.execute_clawback(&second, &50);
+    assert_eq!(s.token.balance(&s.holder), 350);
+}
+
+/// Handing the asset to ClawCap ends minting, freezing and any later change of administrator.
+#[test]
+fn exports_only_the_five_documented_functions() {
+    let source = include_str!("lib.rs");
+    let exported: std::vec::Vec<&str> = source
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("pub fn "))
+        .map(|line| line.split('(').next().unwrap())
+        .collect();
+    assert_eq!(
+        exported,
+        [
+            "init",
+            "open_case",
+            "execute_clawback",
+            "get_config",
+            "get_case"
+        ]
     );
 }

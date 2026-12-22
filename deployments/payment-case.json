@@ -1,0 +1,54 @@
+{
+  "network": "testnet",
+  "horizonUrl": "https://horizon-testnet.stellar.org",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "assetCode": "PAYUSD",
+  "issuerPublicKey": "GDPP6ECWRYQOOCLQB6O7NSHGC4HNOXOQMGEVS5KYFMMZWIY2J6C3VKTK",
+  "sacContractId": "CDDXLJW7NFJQ6RPGVK4ZLJQB57SX4SDFITJOKPVLLVBRZPVDVSUWKAEB",
+  "clawcapContractId": "CASRXJIP7H5HNWIFOJ2YM24UY2AAADSBFT3TYVA42E36HKU5C32RRVNV",
+  "openerPublicKey": "GBDOWAAMM3D7Q7I3CBRRVB66VQF6YE74AQ7ITJCSGSGYLC6RDVZSFQJA",
+  "executorAPublicKey": "GAK6AYRRU2BJYLNROFHPW4WGLUEQWMFWR3U4JQV4VUUGQAK4NQQVJZKS",
+  "executorBPublicKey": "GCT5ACJ4QBQKQGCTGGQUEMBAP3JZ4K3NWCKTXCWC2BQEOWFJ3ZXI4WDS",
+  "holderPublicKey": "GCWGTIGDVLUA3T3DJDPCPQOAOYMUKQJEEBRCDHUKMIR7C7MVLRN7NSFP",
+  "maxCaseCap": "1000000000",
+  "maxWindowCap": "2000000000",
+  "windowLedgers": 17280,
+  "payments": [
+    {
+      "txHash": "99cc247186059c186d4f3517948b1ff080d7e8183fbecf15f20986832c38f964",
+      "amountStroops": "3000000000"
+    },
+    {
+      "txHash": "4ff36a9c430dc347bc290d33cb89fa0d415f69f72e5eee3177450d439903b3fb",
+      "amountStroops": "1000000000"
+    },
+    {
+      "txHash": "a107d23a512c232223bae2bef4147e577302f14b587eaf116cde5899863fa3c0",
+      "amountStroops": "1000000000"
+    }
+  ],
+  "duplicatePayment": {
+    "txHash": "a107d23a512c232223bae2bef4147e577302f14b587eaf116cde5899863fa3c0",
+    "operationIndex": 0
+  },
+  "caseIdHex": "fea53d884ef089adf875701e0ad179381cfc03fb06137a534ca5a116c8bfa65f",
+  "openCase": {
+    "txHash": "412d718081f44f19d613af1ff023a4c08b0abcb29cdd0ed2c9fafd39c642fac3",
+    "expiryLedger": 8105499
+  },
+  "recovery": {
+    "txHash": "b2e87eb5dfd1736636c38574643232c23f3e0b06fef611a10d1b432d6e533952",
+    "amountStroops": "1000000000"
+  },
+  "secondRecovery": {
+    "failedTxHash": "d0c59523e6df34bbb0c0d38ee948c0fd7af3897bdf7bc3c4a9646898c3f82478",
+    "amountStroops": "1000000000",
+    "errorCode": 11
+  },
+  "secondTicket": {
+    "failedTxHash": "99de266e06dc3b74e3aeda615839e0ef0fbdb1e8d10f14a40b2538f885d14ecd",
+    "errorCode": 6
+  },
+  "balanceAfterStroops": "4000000000",
+  "recordedAt": "2026-12-22T00:59:34.217Z"
+}

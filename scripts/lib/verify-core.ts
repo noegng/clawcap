@@ -82,6 +82,7 @@ export interface BalanceTransitionResult {
 }
 
 export const STROOPS_PER_UNIT = 10_000_000n;
+export const CASE_ALREADY_EXISTS_ERROR_CODE = 6;
 export const EXCEEDS_CASE_CAP_ERROR_CODE = 11;
 
 const CONTRACT_ERROR_REGEX = /Error\(\s*Contract\s*,\s*#(\d+)\s*\)/i;
@@ -101,9 +102,18 @@ export function checkIssuerLocked(account: HorizonAccountLike): IssuerLockCheckR
   const masterWeight =
     typeof account.thresholds?.master_weight === 'number'
       ? account.thresholds.master_weight
-      : (masterSigner?.weight ?? 0);
+      : masterSigner?.weight;
 
   const activeSigners = account.signers.filter((signer) => signer.weight > 0);
+
+  if (masterWeight === undefined) {
+    return {
+      locked: false,
+      masterWeight: Number.NaN,
+      activeSignersCount: activeSigners.length,
+      reason: 'Horizon did not report the master key weight',
+    };
+  }
 
   if (masterWeight !== 0) {
     return {
@@ -260,6 +270,69 @@ export function checkBalanceTransition(
     deltaStroops: delta,
     expectedClawbackStroops: expected,
   };
+}
+
+/** The parts of a Horizon operation record that identify what a receipt did. */
+export interface HorizonOperationLike {
+  type: string;
+  transaction_successful: boolean;
+  source_account: string;
+  /** For contract calls: contract address, function name, then arguments, as base64 ScVals. */
+  parameters?: { value: string }[] | null;
+  asset_balance_changes?: AssetMovement[] | null;
+}
+
+export interface AssetMovement {
+  type: string;
+  asset_code?: string;
+  asset_issuer?: string;
+  from?: string;
+  amount: string;
+}
+
+export interface ExpectedInvocation {
+  source: string;
+  /** Contract address, function name and arguments, as base64 ScVals. */
+  call: readonly string[];
+  successful: boolean;
+  /** The only balance change a successful call must cause. Omit when it moves nothing. */
+  clawback?: { assetCode: string; assetIssuer: string; from: string; amountStroops: bigint };
+}
+
+/** Returns how a recorded transaction differs from the contract call it is said to be, or null. */
+export function findInvocationProblem(
+  operations: readonly HorizonOperationLike[],
+  expected: ExpectedInvocation,
+): string | null {
+  const [op] = operations;
+  if (!op || operations.length !== 1) return `expected one operation, found ${operations.length}`;
+  if (op.type !== 'invoke_host_function') return `expected a contract call, found ${op.type}`;
+  if (op.transaction_successful !== expected.successful) {
+    return expected.successful ? 'the transaction failed' : 'the transaction succeeded';
+  }
+  if (op.source_account !== expected.source) return `unexpected sender ${op.source_account}`;
+  const call = (op.parameters ?? []).map((parameter) => parameter.value);
+  if (call.length !== expected.call.length || call.some((value, i) => value !== expected.call[i])) {
+    return 'the contract, function or arguments differ';
+  }
+
+  const movements = op.asset_balance_changes ?? [];
+  if (movements.length !== (expected.clawback ? 1 : 0)) {
+    return `unexpected number of balance changes: ${movements.length}`;
+  }
+  const [movement] = movements;
+  if (
+    movement &&
+    expected.clawback &&
+    (movement.type !== 'clawback' ||
+      movement.asset_code !== expected.clawback.assetCode ||
+      movement.asset_issuer !== expected.clawback.assetIssuer ||
+      movement.from !== expected.clawback.from ||
+      decimalToStroops(movement.amount) !== expected.clawback.amountStroops)
+  ) {
+    return 'the balance change is not the expected clawback';
+  }
+  return null;
 }
 
 /**

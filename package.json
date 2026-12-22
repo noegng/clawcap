@@ -14,7 +14,7 @@
     "compare:multisig": "tsx scripts/multisig-comparison.ts",
     "verify:multisig": "tsx scripts/verify-multisig.ts",
     "demo:fractional": "tsx scripts/fractional-correction.ts",
-    "verify:fractional": "tsx scripts/verify-fractional.ts"
+    "demo:payment-case": "tsx scripts/payment-case.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^17.5.0"

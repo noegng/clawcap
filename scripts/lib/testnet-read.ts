@@ -1,0 +1,227 @@
+// Read-only access to Stellar testnet for the verification scripts. No key, nothing submitted.
+import crypto from 'node:crypto';
+import {
+  Account,
+  Address,
+  BASE_FEE,
+  Contract,
+  Horizon,
+  nativeToScVal,
+  Networks,
+  rpc,
+  scValToNative,
+  TransactionBuilder,
+  xdr,
+} from '@stellar/stellar-sdk';
+import {
+  checkIssuerLocked,
+  extractContractErrorCode,
+  findInvocationProblem,
+  getAssetBalanceStroops,
+  type ExpectedInvocation,
+  type HorizonAccountLike,
+  type HorizonOperationLike,
+} from './verify-core.js';
+
+/** SHA-256 of the Wasm built from this repository, as printed by `stellar contract build`. */
+export const CLAWCAP_WASM_SHA256 = '8a7515760b44d4a746e46c9c22f0da6bdbb9ff5e1f19d0a683c77d0330a2b19e';
+
+/** Public addresses and limits every ClawCap deployment record provides. */
+export interface DeployedClawCap {
+  horizonUrl: string;
+  rpcUrl: string;
+  assetCode: string;
+  issuerPublicKey: string;
+  sacContractId: string;
+  clawcapContractId: string;
+  openerPublicKey: string;
+  executorAPublicKey: string;
+  executorBPublicKey: string;
+  holderPublicKey: string;
+}
+
+export interface Limits {
+  maxCaseCap: string;
+  maxWindowCap: string;
+  windowLedgers: number;
+}
+
+export interface LiveCase {
+  target: string;
+  cap: bigint;
+  used: bigint;
+  expiry_ledger: number;
+}
+
+export interface OpenCase {
+  caseIdHex: string;
+  cap: bigint;
+  expiryLedger: number;
+}
+
+const bytes = (hex: string): xdr.ScVal => nativeToScVal(Buffer.from(hex, 'hex'), { type: 'bytes' });
+const i128 = (value: bigint): xdr.ScVal => nativeToScVal(value, { type: 'i128' });
+
+export class DeploymentReader {
+  private readonly horizon: Horizon.Server;
+  private readonly rpcServer: rpc.Server;
+  private readonly clawcap: Contract;
+
+  constructor(private readonly deployed: DeployedClawCap) {
+    this.horizon = new Horizon.Server(deployed.horizonUrl);
+    this.rpcServer = new rpc.Server(deployed.rpcUrl);
+    this.clawcap = new Contract(deployed.clawcapContractId);
+  }
+
+  private simulate(source: string, operation: xdr.Operation): Promise<rpc.Api.SimulateTransactionResponse> {
+    const tx = new TransactionBuilder(new Account(source, '0'), {
+      fee: BASE_FEE,
+      networkPassphrase: Networks.TESTNET,
+    })
+      .addOperation(operation)
+      .setTimeout(30)
+      .build();
+    return this.rpcServer.simulateTransaction(tx);
+  }
+
+  private async read(contract: Contract, method: string, ...args: xdr.ScVal[]): Promise<unknown> {
+    const sim = await this.simulate(this.deployed.holderPublicKey, contract.call(method, ...args));
+    if (!rpc.Api.isSimulationSuccess(sim) || !sim.result) {
+      throw new Error(`${method}() failed: ${'error' in sim ? sim.error : 'no result'}`);
+    }
+    return scValToNative(sim.result.retval);
+  }
+
+  async account(id: string): Promise<HorizonAccountLike> {
+    return (await this.horizon.loadAccount(id)) as unknown as HorizonAccountLike;
+  }
+
+  async holderBalance(): Promise<bigint | null> {
+    const { holderPublicKey, assetCode, issuerPublicKey } = this.deployed;
+    return getAssetBalanceStroops(await this.account(holderPublicKey), assetCode, issuerPublicKey);
+  }
+
+  async operations(hash: string): Promise<HorizonOperationLike[]> {
+    const page = await this.horizon.operations().forTransaction(hash).call();
+    return page.records as unknown as HorizonOperationLike[];
+  }
+
+  async signatureCount(hash: string): Promise<number> {
+    return (await this.horizon.transactions().transaction(hash).call()).signatures.length;
+  }
+
+  getCase(caseIdHex: string): Promise<LiveCase> {
+    return this.read(this.clawcap, 'get_case', bytes(caseIdHex)) as Promise<LiveCase>;
+  }
+
+  /** The issuer is locked, ClawCap administers the asset, and it runs the published code with the published limits. */
+  async assertPublishedDeployment(limits: Limits): Promise<void> {
+    const { deployed } = this;
+    const [issuer, admin, wasm, config] = await Promise.all([
+      this.account(deployed.issuerPublicKey),
+      this.read(new Contract(deployed.sacContractId), 'admin'),
+      this.rpcServer.getContractWasmByContractId(deployed.clawcapContractId),
+      this.read(this.clawcap, 'get_config') as Promise<Record<string, unknown>>,
+    ]);
+    const lock = checkIssuerLocked(issuer);
+    if (!lock.locked) throw new Error(lock.reason);
+    if (admin !== deployed.clawcapContractId) throw new Error(`asset administrator is ${String(admin)}`);
+    const wasmHash = crypto.createHash('sha256').update(wasm).digest('hex');
+    if (wasmHash !== CLAWCAP_WASM_SHA256) throw new Error(`unexpected contract code ${wasmHash}`);
+
+    const expected: Record<string, string> = {
+      sac: deployed.sacContractId,
+      opener: deployed.openerPublicKey,
+      executor_a: deployed.executorAPublicKey,
+      executor_b: deployed.executorBPublicKey,
+      max_case_cap: limits.maxCaseCap,
+      max_window_cap: limits.maxWindowCap,
+      window_ledgers: String(limits.windowLedgers),
+    };
+    for (const [key, value] of Object.entries(expected)) {
+      if (String(config[key]) !== value) throw new Error(`get_config().${key} is ${String(config[key])}`);
+    }
+  }
+
+  private async assertInvocation(
+    hash: string,
+    method: string,
+    args: xdr.ScVal[],
+    expected: Omit<ExpectedInvocation, 'call'>,
+  ): Promise<void> {
+    const call = [
+      new Address(this.deployed.clawcapContractId).toScVal(),
+      xdr.ScVal.scvSymbol(method),
+      ...args,
+    ].map((value) => value.toXDR('base64'));
+    const problem = findInvocationProblem(await this.operations(hash), { ...expected, call });
+    if (problem) throw new Error(`${method} ${hash}: ${problem}`);
+  }
+
+  private openCaseArgs(openCase: OpenCase): xdr.ScVal[] {
+    return [
+      bytes(openCase.caseIdHex),
+      new Address(this.deployed.holderPublicKey).toScVal(),
+      i128(openCase.cap),
+      nativeToScVal(openCase.expiryLedger, { type: 'u32' }),
+    ];
+  }
+
+  assertOpenCase(hash: string, openCase: OpenCase & { successful: boolean }): Promise<void> {
+    return this.assertInvocation(hash, 'open_case', this.openCaseArgs(openCase), {
+      source: this.deployed.openerPublicKey,
+      successful: openCase.successful,
+    });
+  }
+
+  assertClawback(
+    hash: string,
+    clawback: { caseIdHex: string; amount: bigint; successful: boolean },
+  ): Promise<void> {
+    const { executorAPublicKey, assetCode, issuerPublicKey, holderPublicKey } = this.deployed;
+    const { amount, successful } = clawback;
+    return this.assertInvocation(hash, 'execute_clawback', [bytes(clawback.caseIdHex), i128(amount)], {
+      source: executorAPublicKey,
+      successful,
+      clawback: successful
+        ? { assetCode, assetIssuer: issuerPublicKey, from: holderPublicKey, amountStroops: amount }
+        : undefined,
+    });
+  }
+
+  /** Asks the live contract for `amount` more on this case and requires one specific refusal. */
+  assertClawbackRefusedNow(caseIdHex: string, amount: bigint, errorCode: number): Promise<void> {
+    const operation = this.clawcap.call('execute_clawback', bytes(caseIdHex), i128(amount));
+    return this.assertRefusedNow(this.deployed.executorAPublicKey, operation, errorCode);
+  }
+
+  assertOpenCaseRefusedNow(openCase: OpenCase, errorCode: number): Promise<void> {
+    const operation = this.clawcap.call('open_case', ...this.openCaseArgs(openCase));
+    return this.assertRefusedNow(this.deployed.openerPublicKey, operation, errorCode);
+  }
+
+  private async assertRefusedNow(source: string, operation: xdr.Operation, errorCode: number): Promise<void> {
+    const sim = await this.simulate(source, operation);
+    if (rpc.Api.isSimulationSuccess(sim)) throw new Error('the live contract would accept this call');
+    if (extractContractErrorCode(sim) !== errorCode) {
+      throw new Error(`expected Error(Contract, #${errorCode}), got ${sim.error}`);
+    }
+  }
+}
+
+export type Check = readonly [name: string, run: () => Promise<string>];
+
+/** Runs the checks together, prints them in order and exits with 1 if any fails. */
+export async function runAndReport(title: string, checks: readonly Check[]): Promise<void> {
+  const outcomes = await Promise.allSettled(checks.map(([, run]) => run()));
+  console.log(`\n=== ${title} ===\n`);
+  outcomes.forEach((outcome, i) => {
+    const passed = outcome.status === 'fulfilled';
+    const reason: unknown = passed ? outcome.value : outcome.reason;
+    console.log(`[${passed ? 'PASS' : 'FAIL'}] ${checks[i]![0]}`);
+    console.log(`       ${reason instanceof Error ? reason.message : String(reason)}`);
+  });
+  const failed = outcomes.filter((outcome) => outcome.status === 'rejected').length;
+  console.log(`\nSummary: ${checks.length - failed}/${checks.length} checks passed.\n`);
+  if (failed > 0) process.exitCode = 1;
+}

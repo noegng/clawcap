@@ -27,8 +27,8 @@ export function checkTwoOfTwoIssuer(
   account: HorizonAccountLike,
 ): { valid: true; signers: [string, string] } | { valid: false; reason: string } {
   const id = account.id ?? account.account_id;
-  const master = account.signers.find((s) => s.key === id)?.weight ?? account.thresholds.master_weight ?? 0;
-  if (master !== 0) return { valid: false, reason: `master key still has weight ${master}` };
+  const master = account.signers.find((s) => s.key === id)?.weight ?? account.thresholds.master_weight;
+  if (master !== 0) return { valid: false, reason: `master key weight is ${master ?? 'not reported'}` };
 
   const active = account.signers.filter((s) => s.key !== id && s.weight > 0);
   const [a, b] = active;

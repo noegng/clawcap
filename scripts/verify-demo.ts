@@ -1,366 +1,212 @@
+// `pnpm verify`: checks every published receipt and the live contracts on Stellar testnet.
+// Read-only. Receipts are decoded, so a real but unrelated transaction does not pass.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Networks } from '@stellar/stellar-sdk';
+import { normalizePaymentReference } from '../examples/payment-reference/payment-reference.js';
 import {
   checkFractionalCorrectionProof,
   checkFractionalLiveCase,
   type FractionalCorrectionProof,
 } from './lib/fractional-core.js';
 import { checkTwoOfTwoIssuer } from './lib/multisig-core.js';
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import {
-  Account,
-  BASE_FEE,
-  Contract,
-  Horizon,
-  nativeToScVal,
-  Networks,
-  rpc,
-  scValToNative,
-  TransactionBuilder,
-  type xdr,
-} from '@stellar/stellar-sdk';
+import { findPaymentCaseProblem, type PaymentCaseProof } from './lib/payment-case-core.js';
+import { DeploymentReader, runAndReport, type Check } from './lib/testnet-read.js';
 import {
   assertNoSecretLeaks,
-  checkBalanceTransition,
-  checkIssuerLocked,
+  CASE_ALREADY_EXISTS_ERROR_CODE,
+  decimalToStroops,
   EXCEEDS_CASE_CAP_ERROR_CODE,
-  extractContractErrorCode,
   getAssetBalanceStroops,
-  hasContractErrorCode,
-  type HorizonAccountLike,
   type TestnetDeployment,
   type TestnetProof,
 } from './lib/verify-core.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const REPO_ROOT = path.resolve(__dirname, '..');
-const DEPLOYMENTS_DIR = path.join(REPO_ROOT, 'deployments');
+const DEPLOYMENTS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../deployments');
 
-const NETWORK_PASSPHRASE = process.env.STELLAR_NETWORK_PASSPHRASE ?? Networks.TESTNET;
-const OVER_CAP_STROOPS = 1_010_000_000n; // 101 BONUSD
-const REPLAY_STROOPS = 10_000_000n; // 1 BONUSD
-const EXPECTED_HOLDER_AFTER_STROOPS = 4_000_000_000n; // 400 BONUSD
-
-interface CheckOutcome {
-  name: string;
-  passed: boolean;
-  detail: string;
+interface RepeatedCorrection {
+  issuer: string;
+  holder: string;
+  receipts: { hash: string }[];
 }
 
-async function simulateReadOnly(
-  rpcServer: rpc.Server,
-  sourcePublicKey: string,
-  operation: xdr.Operation,
-): Promise<rpc.Api.SimulateTransactionResponse> {
-  const dummyAccount = new Account(sourcePublicKey, '0');
-  const tx = new TransactionBuilder(dummyAccount, {
-    fee: BASE_FEE,
-    networkPassphrase: NETWORK_PASSPHRASE,
-  })
-    .addOperation(operation)
-    .setTimeout(30)
-    .build();
-  return rpcServer.simulateTransaction(tx);
+interface ClassicOperation {
+  type: string;
+  transaction_successful: boolean;
+  from?: string;
+  to?: string;
+  asset_code?: string;
+  asset_issuer?: string;
+  amount?: string;
 }
 
-async function runCheck(
-  name: string,
-  fn: () => Promise<string>,
-): Promise<CheckOutcome> {
-  try {
-    const detail = await fn();
-    return { name, passed: true, detail };
-  } catch (err) {
-    return {
-      name,
-      passed: false,
-      detail: err instanceof Error ? err.message : String(err),
-    };
+const units = (amount: string): bigint => decimalToStroops(amount);
+
+async function readRecord<T>(file: string): Promise<T> {
+  return JSON.parse(await fs.readFile(path.join(DEPLOYMENTS_DIR, file), 'utf8')) as T;
+}
+
+function assertBalance(actual: bigint | null, expected: bigint): void {
+  if (actual !== expected) throw new Error(`expected a balance of ${expected} stroops, got ${String(actual)}`);
+}
+
+async function assertClassic(
+  reader: DeploymentReader,
+  hash: string,
+  expected: Omit<ClassicOperation, 'transaction_successful'>,
+): Promise<void> {
+  const operations = (await reader.operations(hash)) as unknown as ClassicOperation[];
+  const [op] = operations;
+  const matches = Object.entries(expected).every(([key, value]) => op?.[key as keyof ClassicOperation] === value);
+  if (!op?.transaction_successful || operations.length !== 1 || !matches) {
+    throw new Error(`${hash} is not the recorded ${expected.type}`);
   }
 }
 
 async function main(): Promise<void> {
-  const deploymentPath = path.join(DEPLOYMENTS_DIR, 'testnet.json');
-  const proofPath = path.join(DEPLOYMENTS_DIR, 'testnet-proof.json');
+  const [deployment, proof, repeated, fractional, payment] = await Promise.all([
+    readRecord<TestnetDeployment>('testnet.json'),
+    readRecord<TestnetProof>('testnet-proof.json'),
+    readRecord<RepeatedCorrection>('repeated-correction.json'),
+    readRecord<FractionalCorrectionProof>('fractional-correction.json'),
+    readRecord<PaymentCaseProof>('payment-case.json'),
+  ]);
+  const kofi = new DeploymentReader(deployment);
+  const split = new DeploymentReader(fractional);
+  const duplicate = new DeploymentReader(payment);
+  const caseCap = BigInt(proof.caseCap);
 
-  const deployment = JSON.parse(await fs.readFile(deploymentPath, 'utf8')) as TestnetDeployment;
-  const proof = JSON.parse(await fs.readFile(proofPath, 'utf8')) as TestnetProof;
-
-  const horizon = new Horizon.Server(deployment.horizonUrl);
-  const rpcServer = new rpc.Server(deployment.rpcUrl);
-  const sac = new Contract(deployment.sacContractId);
-  const clawcap = new Contract(deployment.clawcapContractId);
-  const caseIdBytes = Buffer.from(proof.caseIdHex, 'hex');
-
-  const checks: CheckOutcome[] = [];
-
-  // 1. Artifact hygiene: zero secret keys in JSON artifacts
-  checks.push(
-    await runCheck('Artifacts contain no Stellar secret keys', async () => {
-      assertNoSecretLeaks(deployment, 'deployments/testnet.json');
-      assertNoSecretLeaks(proof, 'deployments/testnet-proof.json');
-      return 'No S... secret keys detected in testnet.json or testnet-proof.json';
-    }),
-  );
-
-  // 2. Classic issuer account permanently locked on Horizon
-  checks.push(
-    await runCheck('Classic issuer account locked on Horizon', async () => {
-      const issuerAccount = (await horizon.loadAccount(
-        deployment.issuerPublicKey,
-      )) as unknown as HorizonAccountLike;
-      const lock = checkIssuerLocked(issuerAccount);
-      if (!lock.locked) {
-        throw new Error(lock.reason ?? 'Issuer account is not locked');
+  const checks: Check[] = [
+    ['Deployment records contain no Stellar secret key', async () => {
+      const files = (await fs.readdir(DEPLOYMENTS_DIR)).filter((file) => file.endsWith('.json'));
+      for (const file of files) assertNoSecretLeaks(await readRecord(file), file);
+      return files.join(', ');
+    }],
+    ['Three ClawCap contracts run the published code, with locked issuers and the published roles and limits', async () => {
+      const { maxCaseCap, maxWindowCap, windowLedgers } = deployment;
+      await Promise.all([
+        kofi.assertPublishedDeployment(deployment),
+        split.assertPublishedDeployment({ maxCaseCap, maxWindowCap, windowLedgers }),
+        duplicate.assertPublishedDeployment(payment),
+      ]);
+      return `${deployment.assetCode}, ${fractional.assetCode}, ${payment.assetCode}`;
+    }],
+    ['Case #42: 100 recovered under a cap of 100, 400 left', async () => {
+      const { caseIdHex } = proof;
+      const live = await kofi.getCase(caseIdHex);
+      if (live.target !== deployment.holderPublicKey || live.cap !== caseCap || live.used !== caseCap) {
+        throw new Error('the live case differs from the record');
       }
-      return `issuer=${deployment.issuerPublicKey} master_weight=0 active_signers=0`;
-    }),
-  );
-
-  // 3. SAC admin() equals clawcapContractId
-  checks.push(
-    await runCheck('SAC admin() equals clawcapContractId', async () => {
-      const sim = await simulateReadOnly(rpcServer, deployment.holderPublicKey, sac.call('admin'));
-      if (!rpc.Api.isSimulationSuccess(sim) || !sim.result) {
-        throw new Error(`sac.admin() simulation failed: ${'error' in sim ? sim.error : 'unknown'}`);
-      }
-      const liveAdmin = String(scValToNative(sim.result.retval));
-      if (liveAdmin !== deployment.clawcapContractId) {
-        throw new Error(
-          `Expected SAC admin ${deployment.clawcapContractId}, got ${liveAdmin}`,
-        );
-      }
-      return `sac.admin() === ${liveAdmin}`;
-    }),
-  );
-
-  // 4. accept100TxHash confirmed on testnet + live holder balance = 400 BONUSD
-  checks.push(
-    await runCheck('100 BONUSD clawback tx confirmed & holder balance = 400 BONUSD', async () => {
-      const txRecord = await horizon.transactions().transaction(proof.accept100TxHash).call();
-      if (!txRecord.successful) {
-        throw new Error(`Transaction ${proof.accept100TxHash} was not successful`);
-      }
-      const holderAccount = (await horizon.loadAccount(
-        deployment.holderPublicKey,
-      )) as unknown as HorizonAccountLike;
-      const liveBalance = getAssetBalanceStroops(
-        holderAccount,
-        deployment.assetCode,
-        deployment.issuerPublicKey,
-      );
-      if (liveBalance === null) {
-        throw new Error(`Holder has no ${deployment.assetCode} trustline`);
-      }
-      if (liveBalance !== EXPECTED_HOLDER_AFTER_STROOPS) {
-        throw new Error(
-          `Expected live holder balance ${EXPECTED_HOLDER_AFTER_STROOPS} stroops (400 ${deployment.assetCode}), got ${liveBalance}`,
-        );
-      }
-      const transition = checkBalanceTransition(
-        proof.holderBalanceBefore,
-        liveBalance,
-        proof.caseCap,
-      );
-      if (!transition.valid) {
-        throw new Error(transition.reason ?? 'Invalid balance transition');
-      }
-      return `tx=${proof.accept100TxHash} ledger=${txRecord.ledger_attr} balance=400 ${deployment.assetCode} (500 -> 400)`;
-    }),
-  );
-
-  // 5. Read-only simulation: execute_clawback(caseId, 101 BONUSD) -> Error(Contract, #11)
-  checks.push(
-    await runCheck('Simulation execute_clawback(101 BONUSD) fails with Error(Contract, #11)', async () => {
-      const sim = await simulateReadOnly(
-        rpcServer,
-        deployment.executorAPublicKey,
-        clawcap.call(
-          'execute_clawback',
-          nativeToScVal(caseIdBytes, { type: 'bytes' }),
-          nativeToScVal(OVER_CAP_STROOPS, { type: 'i128' }),
+      const opened = { caseIdHex, cap: caseCap, expiryLedger: live.expiry_ledger, successful: true };
+      await Promise.all([
+        kofi.assertOpenCase(proof.openCaseTxHash, opened),
+        kofi.assertClawback(proof.accept100TxHash, { caseIdHex, amount: caseCap, successful: true }),
+      ]);
+      assertBalance(await kofi.holderBalance(), units('400'));
+      return `tx=${proof.accept100TxHash}`;
+    }],
+    ['Case #42: signed requests for 101, 500 and 1 more were refused on the ledger', async () => {
+      const { typo, drain, replay } = proof.failedTransactions;
+      const refused = { caseIdHex: proof.caseIdHex, successful: false };
+      await Promise.all([
+        kofi.assertClawback(typo, { ...refused, amount: units('101') }),
+        kofi.assertClawback(drain, { ...refused, amount: units('500') }),
+        kofi.assertClawback(replay, { ...refused, amount: units('1') }),
+      ]);
+      return [typo, drain, replay].join(' ');
+    }],
+    ['Case #42: the live contract still refuses 101, another 100 and 1 more (simulation)', async () => {
+      await Promise.all(
+        ['101', '100', '1'].map((amount) =>
+          kofi.assertClawbackRefusedNow(proof.caseIdHex, units(amount), EXCEEDS_CASE_CAP_ERROR_CODE),
         ),
       );
-      if (!hasContractErrorCode(sim, EXCEEDS_CASE_CAP_ERROR_CODE)) {
-        const found = extractContractErrorCode(sim);
-        throw new Error(
-          `Expected Error(Contract, #11), got code=${String(found)} raw=${'error' in sim ? sim.error : 'success'}`,
-        );
-      }
-      return 'Rejected with Error(Contract, #11) [ExceedsCaseCap]';
-    }),
-  );
+      return 'Error(Contract, #11) [ExceedsCaseCap]';
+    }],
+    ['One duplicate payment: recovered once, then the same request and a second ticket refused on the ledger', async () => {
+      const { caseIdHex } = normalizePaymentReference({
+        networkPassphrase: Networks.TESTNET,
+        ...payment.duplicatePayment,
+      });
+      const problem = findPaymentCaseProblem(payment, caseIdHex);
+      if (problem) throw new Error(problem);
+      const amount = BigInt(payment.recovery.amountStroops);
+      const opened = { caseIdHex, cap: amount, expiryLedger: payment.openCase.expiryLedger };
+      await Promise.all([
+        ...payment.payments.map(({ txHash, amountStroops }) =>
+          assertClassic(duplicate, txHash, {
+            type: 'payment',
+            to: payment.holderPublicKey,
+            asset_code: payment.assetCode,
+            asset_issuer: payment.issuerPublicKey,
+            amount: `${BigInt(amountStroops) / units('1')}.0000000`,
+          }),
+        ),
+        duplicate.assertOpenCase(payment.openCase.txHash, { ...opened, successful: true }),
+        duplicate.assertClawback(payment.recovery.txHash, { caseIdHex, amount, successful: true }),
+        duplicate.assertClawback(payment.secondRecovery.failedTxHash, { caseIdHex, amount, successful: false }),
+        duplicate.assertOpenCase(payment.secondTicket.failedTxHash, { ...opened, successful: false }),
+        duplicate.assertClawbackRefusedNow(caseIdHex, amount, EXCEEDS_CASE_CAP_ERROR_CODE),
+        duplicate.assertOpenCaseRefusedNow(opened, CASE_ALREADY_EXISTS_ERROR_CODE),
+      ]);
+      assertBalance(await duplicate.holderBalance(), BigInt(payment.balanceAfterStroops));
+      return `300 + 100 + 100 paid, 100 recovered, 400 left ${payment.assetCode}`;
+    }],
+    ['Two smaller requests: 60 recovered, a second 60 refused on a cap of 100', async () => {
+      const record = checkFractionalCorrectionProof(fractional);
+      if (!record.valid) throw new Error(record.reason);
+      const { caseIdHex, firstClawback, secondClawbackAttempt: second } = fractional;
+      const liveCase = checkFractionalLiveCase(fractional, await split.getCase(caseIdHex));
+      if (!liveCase.valid) throw new Error(liveCase.reason);
+      const secondAmount = BigInt(second.amountStroops);
+      await Promise.all([
+        split.assertClawback(firstClawback.txHash, {
+          caseIdHex,
+          amount: BigInt(firstClawback.amountStroops),
+          successful: true,
+        }),
+        split.assertClawback(second.failedTxHash, { caseIdHex, amount: secondAmount, successful: false }),
+        split.assertClawbackRefusedNow(caseIdHex, secondAmount, EXCEEDS_CASE_CAP_ERROR_CODE),
+      ]);
+      assertBalance(await split.holderBalance(), BigInt(firstClawback.balanceAfterStroops));
+      return `500 → 440 ${fractional.assetCode}`;
+    }],
+    ['Without ClawCap: two signed withdrawals of 100 both went through', async () => {
+      const issuer = checkTwoOfTwoIssuer(await kofi.account(repeated.issuer));
+      if (!issuer.valid) throw new Error(issuer.reason);
+      const hashes = new Set(repeated.receipts.map(({ hash }) => hash));
+      if (hashes.size !== 2) throw new Error('expected two distinct withdrawals');
+      await Promise.all(
+        [...hashes].map(async (hash) => {
+          await assertClassic(kofi, hash, {
+            type: 'clawback',
+            from: repeated.holder,
+            asset_code: 'MSIGUSD',
+            asset_issuer: repeated.issuer,
+            amount: '100.0000000',
+          });
+          if ((await kofi.signatureCount(hash)) !== 2) throw new Error(`${hash} does not carry two signatures`);
+        }),
+      );
+      assertBalance(getAssetBalanceStroops(await kofi.account(repeated.holder), 'MSIGUSD', repeated.issuer), units('300'));
+      return '500 → 400 → 300 MSIGUSD';
+    }],
+    ['Without ClawCap: a plain issuer took 101', async () => {
+      const { baselineAssetCode: code, baselineIssuerPublicKey: issuer } = proof;
+      await assertClassic(kofi, proof.baselineAccept101TxHash, {
+        type: 'clawback',
+        from: deployment.holderPublicKey,
+        asset_code: code,
+        asset_issuer: issuer,
+        amount: '101.0000000',
+      });
+      assertBalance(getAssetBalanceStroops(await kofi.account(deployment.holderPublicKey), code, issuer), units('399'));
+      return `500 → 399 ${code}`;
+    }],
+  ];
 
-  for (const amount of [1_000_000_000n, REPLAY_STROOPS]) {
-    checks.push(
-      await runCheck(`Repeat recovery of ${amount / 10_000_000n} BONUSD on the exhausted case`, async () => {
-        const sim = await simulateReadOnly(
-          rpcServer,
-          deployment.executorAPublicKey,
-          clawcap.call(
-            'execute_clawback',
-            nativeToScVal(caseIdBytes, { type: 'bytes' }),
-            nativeToScVal(amount, { type: 'i128' }),
-          ),
-        );
-        if (!hasContractErrorCode(sim, EXCEEDS_CASE_CAP_ERROR_CODE)) {
-          const found = extractContractErrorCode(sim);
-          throw new Error(
-            `Expected Error(Contract, #11), got code=${String(found)} raw=${'error' in sim ? sim.error : 'success'}`,
-          );
-        }
-        return 'Rejected with Error(Contract, #11) [ExceedsCaseCap]';
-      }),
-    );
-
-  }
-
-  checks.push(await runCheck('Two separately signed corrections of 100 on the comparison issuer', async () => {
-    const record = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'deployments/repeated-correction.json'), 'utf8'));
-    const account = await horizon.loadAccount(record.issuer);
-    if (!checkTwoOfTwoIssuer(account as unknown as HorizonAccountLike).valid) throw new Error('Issuer thresholds changed');
-    const hashes = new Set<string>();
-    for (const {hash} of record.receipts) {
-      const tx = await horizon.transactions().transaction(hash).call();
-      const {records} = await horizon.operations().forTransaction(hash).call();
-      const op = records[0];
-      if (!tx.successful || tx.signatures.length !== 2 || tx.source_account !== record.issuer ||
-          records.length !== 1 || op?.type !== 'clawback' || op.from !== record.holder ||
-          op.asset_issuer !== record.issuer || op.asset_code !== 'MSIGUSD' || op.amount !== '100.0000000') {
-        throw new Error('Unexpected correction ' + hash);
-      }
-      hashes.add(hash);
-    }
-    const holder = await horizon.loadAccount(record.holder);
-    if (hashes.size !== 2 || record.receipts.length !== 2 ||
-      getAssetBalanceStroops(holder as unknown as HorizonAccountLike, 'MSIGUSD', record.issuer) !== 3_000_000_000n) {
-      throw new Error('Expected two corrections and 300 remaining');
-    }
-    return '500 → 400 → 300 MSIGUSD';
-  }));
-
-  // Cumulative fractional cap witness (separate disposable FRACUSD deployment)
-  checks.push(
-    await runCheck(
-      'Cumulative cap witness (FRACUSD): 60 accepted (500 -> 440), second 60 refused (#11)',
-      async () => {
-        const frac = JSON.parse(
-          await fs.readFile(path.join(DEPLOYMENTS_DIR, 'fractional-correction.json'), 'utf8'),
-        ) as FractionalCorrectionProof;
-        const artifactCheck = checkFractionalCorrectionProof(frac);
-        if (!artifactCheck.valid) throw new Error(artifactCheck.reason);
-
-        const fracContract = new Contract(frac.clawcapContractId);
-        const fracCaseBytes = Buffer.from(frac.caseIdHex, 'hex');
-        const [firstTx, secondTx, holderAccount, caseSim, retrySim] = await Promise.all([
-          horizon.transactions().transaction(frac.firstClawback.txHash).call(),
-          horizon.transactions().transaction(frac.secondClawbackAttempt.failedTxHash).call(),
-          horizon.loadAccount(frac.holderPublicKey),
-          simulateReadOnly(
-            rpcServer,
-            frac.holderPublicKey,
-            fracContract.call('get_case', nativeToScVal(fracCaseBytes, { type: 'bytes' })),
-          ),
-          simulateReadOnly(
-            rpcServer,
-            frac.executorAPublicKey,
-            fracContract.call(
-              'execute_clawback',
-              nativeToScVal(fracCaseBytes, { type: 'bytes' }),
-              nativeToScVal(BigInt(frac.secondClawbackAttempt.amountStroops), { type: 'i128' }),
-            ),
-          ),
-        ]);
-
-        if (!firstTx.successful) throw new Error(`First 60 tx ${firstTx.hash} was not successful`);
-        if (secondTx.successful) throw new Error(`Second 60 tx ${secondTx.hash} unexpectedly succeeded`);
-
-        const liveBalance = getAssetBalanceStroops(
-          holderAccount as unknown as HorizonAccountLike,
-          frac.assetCode,
-          frac.issuerPublicKey,
-        );
-        if (liveBalance !== BigInt(frac.firstClawback.balanceAfterStroops)) {
-          throw new Error(`Expected live ${frac.assetCode} balance 440, got ${String(liveBalance)}`);
-        }
-
-        if (!rpc.Api.isSimulationSuccess(caseSim) || !caseSim.result) {
-          throw new Error('Failed to read cumulative case on RPC');
-        }
-        const rawCase = scValToNative(caseSim.result.retval) as Record<string, unknown>;
-        const liveCaseCheck = checkFractionalLiveCase(frac, {
-          cap: BigInt(rawCase.cap as bigint),
-          used: BigInt(rawCase.used as bigint),
-        });
-        if (!liveCaseCheck.valid) throw new Error(liveCaseCheck.reason);
-
-        if (!hasContractErrorCode(retrySim, EXCEEDS_CASE_CAP_ERROR_CODE)) {
-          throw new Error(
-            `Expected Error(Contract, #11) on second 60 simulation, got ${String(extractContractErrorCode(retrySim))}`,
-          );
-        }
-        return `tx1=${firstTx.hash} (500 -> 440) · failedTx2=${secondTx.hash} (Error(Contract, #11), balance unchanged)`;
-      },
-    ),
-  );
-
-  // 7. Side-by-side baseline: standard issuer WITHOUT ClawCap allowed 101 UNCAPUSD (500 -> 399)
-  checks.push(
-    await runCheck(
-      'Side-by-side baseline: standard issuer (no ClawCap) allowed 101 UNCAPUSD (500 -> 399)',
-      async () => {
-        const txRecord = await horizon
-          .transactions()
-          .transaction(proof.baselineAccept101TxHash)
-          .call();
-        if (!txRecord.successful) {
-          throw new Error(`Baseline tx ${proof.baselineAccept101TxHash} was not successful`);
-        }
-        const holderAccount = (await horizon.loadAccount(
-          deployment.holderPublicKey,
-        )) as unknown as HorizonAccountLike;
-        const liveBaseline = getAssetBalanceStroops(
-          holderAccount,
-          proof.baselineAssetCode,
-          proof.baselineIssuerPublicKey,
-        );
-        if (liveBaseline !== 3_990_000_000n) {
-          throw new Error(
-            `Expected 399 ${proof.baselineAssetCode} (3990000000 stroops), got ${String(liveBaseline)}`,
-          );
-        }
-        const transition = checkBalanceTransition(
-          proof.baselineBalanceBefore,
-          liveBaseline,
-          OVER_CAP_STROOPS,
-        );
-        if (!transition.valid) {
-          throw new Error(transition.reason ?? 'Invalid baseline balance transition');
-        }
-        return `tx=${proof.baselineAccept101TxHash} ledger=${txRecord.ledger_attr} balance=399 ${proof.baselineAssetCode} (500 -> 399 without ClawCap)`;
-      },
-    ),
-  );
-
-  console.log('\n=== ClawCap Testnet Independent Verification ===\n');
-  let failedCount = 0;
-  for (const check of checks) {
-    const tag = check.passed ? '[PASS]' : '[FAIL]';
-    console.log(`${tag} ${check.name}`);
-    console.log(`       ${check.detail}`);
-    if (!check.passed) {
-      failedCount += 1;
-    }
-  }
-
-  console.log(
-    `\nSummary: ${checks.length - failedCount}/${checks.length} checks passed.\n`,
-  );
-
-  if (failedCount > 0) {
-    process.exit(1);
-  }
+  await runAndReport('ClawCap on Stellar testnet', checks);
 }
 
 main().catch((err) => {

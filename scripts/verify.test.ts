@@ -6,6 +6,7 @@ import {
   decimalToStroops,
   EXCEEDS_CASE_CAP_ERROR_CODE,
   extractContractErrorCode,
+  findInvocationProblem,
   findSecretLeaks,
   getAssetBalanceStroops,
   hasContractErrorCode,
@@ -175,5 +176,54 @@ describe('secret leak detection', () => {
     const res = checkBalanceTransition('5000000000', 3_990_000_000n, 1_010_000_000n);
     expect(res.valid).toBe(true);
     expect(res.deltaStroops).toBe(1_010_000_000n);
+  });
+});
+
+describe('incomplete Horizon answers', () => {
+  it('does not call an issuer locked when the master weight is missing', () => {
+    const result = checkIssuerLocked({ thresholds: {}, signers: [] });
+    expect(result.locked).toBe(false);
+    expect(result.reason).toMatch(/did not report/);
+  });
+});
+
+describe('findInvocationProblem', () => {
+  const clawback = { assetCode: 'BONUSD', assetIssuer: 'ISSUER', from: 'KOFI', amountStroops: 1_000_000_000n };
+  const expected = { source: 'FINANCE', call: ['contract', 'execute_clawback', 'case', '100'], successful: true, clawback };
+  const receipt = {
+    type: 'invoke_host_function',
+    transaction_successful: true,
+    source_account: 'FINANCE',
+    parameters: expected.call.map((value) => ({ value })),
+    asset_balance_changes: [
+      { type: 'clawback', asset_code: 'BONUSD', asset_issuer: 'ISSUER', from: 'KOFI', amount: '100.0000000' },
+    ],
+  };
+
+  it('accepts the recorded recovery', () => {
+    expect(findInvocationProblem([receipt], expected)).toBeNull();
+  });
+
+  it.each([
+    ['another function', { parameters: [{ value: 'contract' }, { value: 'open_case' }, { value: 'case' }, { value: '100' }] }],
+    ['another case', { parameters: ['contract', 'execute_clawback', 'other', '100'].map((value) => ({ value })) }],
+    ['missing arguments', { parameters: null }],
+    ['another sender', { source_account: 'SUPPORT' }],
+    ['a failed transaction', { transaction_successful: false }],
+    ['a payment', { type: 'payment' }],
+    ['no balance change', { asset_balance_changes: null }],
+    ['another holder', { asset_balance_changes: [{ ...receipt.asset_balance_changes[0]!, from: 'AMA' }] }],
+    ['another amount', { asset_balance_changes: [{ ...receipt.asset_balance_changes[0]!, amount: '101.0000000' }] }],
+  ])('rejects %s', (_label, change) => {
+    expect(findInvocationProblem([{ ...receipt, ...change }], expected)).not.toBeNull();
+  });
+
+  it('rejects a refusal receipt that actually succeeded or moved a balance', () => {
+    const refusal = { ...expected, successful: false, clawback: undefined };
+    expect(findInvocationProblem([receipt], refusal)).not.toBeNull();
+    expect(findInvocationProblem([{ ...receipt, transaction_successful: false }], refusal)).not.toBeNull();
+    expect(
+      findInvocationProblem([{ ...receipt, transaction_successful: false, asset_balance_changes: null }], refusal),
+    ).toBeNull();
   });
 });
