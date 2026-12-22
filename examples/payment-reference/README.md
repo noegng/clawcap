@@ -1,5 +1,7 @@
 # Off-chain payment-reference deduplication (isolated example)
 
+**Duplicate payroll transfers.** Use `registerDuplicate` for intake and `signDuplicate` before signing. Both require the original transfer and the suspected repeat. Only the later matching operation can identify the case. See [payroll.ts](payroll.ts). The single-operation API below is for generic payment references and cannot establish which transfer was a repeat.
+
 **Question:** What happens if two different recovery dossiers are opened for the **same** Stellar payment (with different dossier IDs), when the deployed `ClawCap` contract treats `case_id: BytesN<32>` as an opaque identifier?
 
 **Observed result:** Without modifying or redeploying `ClawCap`, an integrator can derive `case_id` deterministically from the canonical payment reference `(network, txHash, operationIndex)`, verify the payment operation against public Horizon data (or an explicit fixture), block duplicate reports even when internal dossier IDs differ, and distinguish distinct valid payment operations (including two operations inside the same transaction). If an operator bypasses the client, verifying executors can still refuse to sign an arbitrary `case_id`, **but** the unmodified on-chain contract cannot stop an `opener` from consuming `max_window_cap` or prevent double recovery if `opener` and both `executors` bypass verification together.

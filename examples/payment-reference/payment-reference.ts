@@ -91,6 +91,8 @@ export interface CaseRegistrationRequest {
   expectedOperationId?: string;
 }
 
+export type DuplicateReport = CaseRegistrationRequest & { original: PaymentReferenceInput };
+
 export type CaseRegistrationResult =
   | {
       status: 'accepted';
@@ -343,6 +345,37 @@ export class PaymentCaseRegistry {
       requestedCapStroops: request.capStroops,
       expectedOperationId: request.expectedOperationId,
     });
+  }
+
+  private async pairProblem(request: Omit<DuplicateReport, 'externalCaseId'>): Promise<string | undefined> {
+    if (!request.original || !request.reference) return 'Both payment references are required';
+    const [first, second] = await Promise.all([
+      this.verifyAgainstLookup({ ...request, reference: request.original, expectedOperationId: undefined }),
+      this.verifyAgainstLookup(request),
+    ]);
+    if (!first.ok) return first.message;
+    if (!second.ok) return second.message;
+    if (first.reference.networkIdHex !== second.reference.networkIdHex ||
+        !first.from || first.from !== second.from || first.amountStroops !== second.amountStroops) {
+      return 'Payments must match on network, sender, recipient, asset and amount';
+    }
+    // Horizon operation IDs encode ledger, transaction and operation order. They exceed safe JS integers.
+    if (!/^\d+$/.test(first.operationId) || !/^\d+$/.test(second.operationId) ||
+        BigInt(first.operationId) >= BigInt(second.operationId)) {
+      return 'Only the later payment can be recovered';
+    }
+  }
+
+  async registerDuplicate(request: DuplicateReport): Promise<CaseRegistrationResult> {
+    const message = await this.pairProblem(request);
+    if (message) return { status: 'invalid_payment', externalCaseId: request.externalCaseId, code: 'INVALID_REFERENCE', message };
+    return this.registerCase(request);
+  }
+
+  async signDuplicate(opened: OnChainCase, request: Omit<DuplicateReport, 'externalCaseId'>): Promise<ExecutorPreSignCheckResult> {
+    const message = await this.pairProblem(request);
+    if (message) return { approved: false, code: 'INVALID_PAYMENT', onChainCaseIdHex: opened.caseIdHex, message };
+    return this.verifyBeforeExecutorSign(opened, request);
   }
 
   async registerCase(request: CaseRegistrationRequest): Promise<CaseRegistrationResult> {

@@ -677,3 +677,25 @@ describe('createHorizonLookup', () => {
     expect(missing).toBeNull();
   });
 });
+
+describe('duplicate payroll reports', () => {
+  const original = { networkPassphrase: TESTNET_PASSPHRASE, txHash: BATCH_TX_HASH, operationIndex: 1 };
+  const repeat = { ...original, txHash: SECOND_PAYMENT_TX_HASH, operationIndex: 0 };
+  const request = { externalCaseId: 'ticket', original, reference: repeat, target: KOFI_HOLDER,
+    assetCode: BONUSD_ASSET.code, assetIssuer: BONUSD_ASSET.issuer, capStroops: HUNDRED_BONUSD };
+  it('only registers and signs the later matching payment', async () => {
+    const registry = new PaymentCaseRegistry(createFixtureLookup());
+    const reversed = { ...request, original: repeat, reference: original };
+    expect((await registry.registerDuplicate(reversed)).status).toBe('invalid_payment');
+    expect((await registry.registerDuplicate(request)).status).toBe('accepted');
+    const opened = { ...request, caseIdHex: normalizePaymentReference(original).caseIdHex };
+    expect((await registry.signDuplicate(opened, reversed)).approved).toBe(false);
+    expect((await registry.signDuplicate({ ...opened, caseIdHex: normalizePaymentReference(repeat).caseIdHex }, request)).approved).toBe(true);
+  });
+  it('rejects a self-pair, different amounts and different networks', async () => {
+    const registry = new PaymentCaseRegistry(createFixtureLookup());
+    for (const prior of [repeat, { ...original, operationIndex: 0 }, { ...original, networkPassphrase: MAINNET_PASSPHRASE }]) {
+      expect((await registry.registerDuplicate({ ...request, original: prior })).status).toBe('invalid_payment');
+    }
+  });
+});

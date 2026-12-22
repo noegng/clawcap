@@ -33,7 +33,7 @@ A contract that administers a Stellar asset is an established pattern. [OpenZepp
 
 ## How it works
 
-1. **Support** checks the payroll records and opens a case for an account, amount and expiry. Our [client example](examples/payment-reference/) derives the case ID from the payment, so two tickets for one payment get the same ID and the contract refuses the second. The contract itself does not read payments: it cannot recognise a case opened under an unrelated ID.
+1. **Support** checks the payroll records and opens a case for an account, amount and expiry. Our [client example](examples/payment-reference/) checks both transfers and derives the case ID from the later payment, so two tickets for one payment get the same ID and the contract refuses the second. The contract itself does not read payments: it cannot recognise a case opened under an unrelated ID.
 2. **Finance and Compliance** authorize each recovery. Neither can open a case.
 3. **ClawCap** adds the request to prior recoveries. It burns the approved amount from the current balance only if the total stays within the cap. Even two requests of 60 would exceed a cap of 100.
 
@@ -94,7 +94,11 @@ Run the [payroll example](examples/payment-reference/payroll.ts) after installat
 pnpm exec tsx examples/payment-reference/payroll.ts
 ```
 
+For duplicate payroll, use `registerDuplicate` and `signDuplicate` with both references. They compare sender, recipient, asset, amount and network, then require the later Horizon operation ID as the recovery target. The generic single-payment methods do not check pairs. Payroll must still confirm that the second transfer was unintended. Two matching transfers alone cannot prove that.
+
 Two teams report the same payment under different ticket IDs. The first report returns an accepted case ID. The second returns `duplicate_payment`. This offline example uses a shared in-memory registry. Store the payment reference atomically in your own database before opening a case. The deployed contract only knows the case ID.
+
+**Recovery limits.** A holder can commit tokens to an open sell offer. Recovery fails if it would leave less than the outstanding selling liabilities. The cap limits what can be taken and does not guarantee collection. Losing either executor key permanently blocks recovery on this deployment because both signatures are required and there is no key rotation.
 
 ## Verify on Stellar
 

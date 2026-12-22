@@ -2,20 +2,20 @@
 import assert from 'node:assert/strict';
 import { PaymentCaseRegistry } from './payment-reference.js';
 import {
-  createFixtureLookup, TESTNET_PASSPHRASE, PUBLIC_BONUSD_PAYMENT_TX_HASH,
-  PUBLIC_BONUSD_PAYMENT_OP_ID, BONUSD_ASSET, KOFI_HOLDER,
+  createFixtureLookup, TESTNET_PASSPHRASE, SECOND_PAYMENT_TX_HASH,
+  BATCH_TX_HASH, BONUSD_ASSET, KOFI_HOLDER,
 } from './fixtures.js';
 
 // Share a registry across tickets. Production services need durable, atomic storage.
 const payroll = new PaymentCaseRegistry(createFixtureLookup());
-const report = (externalCaseId: string) => payroll.registerCase({
+const report = (externalCaseId: string) => payroll.registerDuplicate({
   externalCaseId,
   reference: {
     networkPassphrase: TESTNET_PASSPHRASE,
-    txHash: PUBLIC_BONUSD_PAYMENT_TX_HASH,
+    txHash: SECOND_PAYMENT_TX_HASH,
     operationIndex: 0,
   },
-  expectedOperationId: PUBLIC_BONUSD_PAYMENT_OP_ID,
+  original: { networkPassphrase: TESTNET_PASSPHRASE, txHash: BATCH_TX_HASH, operationIndex: 1 },
   assetCode: BONUSD_ASSET.code,
   assetIssuer: BONUSD_ASSET.issuer,
   target: KOFI_HOLDER,
