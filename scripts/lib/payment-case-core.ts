@@ -22,6 +22,8 @@ export interface PaymentCaseProof {
   /** Derived from the duplicate payment by examples/payment-reference. */
   caseIdHex: string;
   openCase: { txHash: string; expiryLedger: number };
+  /** Both officers signed for the whole balance before the recovery. */
+  wholeBalance: { failedTxHash: string; amountStroops: string; errorCode: 11 };
   recovery: { txHash: string; amountStroops: string };
   /** Both officers signed the same 100 again on the spent case. */
   secondRecovery: { failedTxHash: string; amountStroops: string; errorCode: 11 };
@@ -40,6 +42,7 @@ export function findPaymentCaseProblem(p: PaymentCaseProof, derivedCaseIdHex: st
   const hashes = [
     ...p.payments.map((payment) => payment.txHash),
     p.openCase.txHash,
+    p.wholeBalance.failedTxHash,
     p.recovery.txHash,
     p.secondRecovery.failedTxHash,
     p.secondTicket.failedTxHash,
@@ -51,6 +54,7 @@ export function findPaymentCaseProblem(p: PaymentCaseProof, derivedCaseIdHex: st
   if (p.caseIdHex !== derivedCaseIdHex) return 'case ID is not derived from the duplicate payment';
 
   const paid = p.payments.reduce((sum, payment) => sum + BigInt(payment.amountStroops), 0n);
+  if (BigInt(p.wholeBalance.amountStroops) !== paid) return 'the whole-balance request must equal what was paid';
   const recovered = BigInt(p.recovery.amountStroops);
   if (recovered !== BigInt(p.payments.at(-1)!.amountStroops)) return 'the recovery must equal the duplicate payment';
   if (BigInt(p.secondRecovery.amountStroops) !== recovered) return 'the second request must repeat the first';

@@ -10,7 +10,7 @@
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://noegng.github.io/clawcap/" />
     <meta property="og:title" content="ClawCap · When payroll corrects the same mistake twice" />
-    <meta property="og:description" content="Payroll takes back 100 twice and Kofi loses pay he earned. Try the second withdrawal yourself and see Stellar refuse it." />
+    <meta property="og:description" content="Payroll takes back 100 twice and Kofi loses pay he earned. Try the second withdrawal in a live testnet simulation and see the contract refuse it." />
     <meta property="og:image" content="https://noegng.github.io/clawcap/share.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -61,7 +61,7 @@
               <a hidden target="_blank" rel="noopener">View receipt ↗</a>
             </details>
             <p class="caption-note">
-              Swiftlane, Finance and Compliance are illustrative names. On-chain they are the issuer and the
+              The story, Kofi, Swiftlane, Finance and Compliance are illustrative; the transactions are real testnet ones. On-chain they are the issuer and the
               contract’s two executor addresses; a third role, Support, opens the case.
             </p>
           </div>
@@ -81,7 +81,7 @@
       </nav>
     <header class="masthead">
       <h1>
-        <span class="brand">ClawCap</span> — Kofi earned <span class="num">400&nbsp;BONUSD</span>. A payroll
+        <span class="brand">ClawCap</span> — Kofi earned <span class="num">400</span>. A payroll
         bug sent the same payment of <span class="num">100</span> twice. Without a cap, two corrections of 100 would leave him with only 300.
       </h1>
       <p class="lede">
@@ -101,10 +101,14 @@
           <a href="https://stellar.expert/explorer/testnet/tx/60f7467b853317736de03b9dfc46aa7b511802871d80d8f83d9efcf227ec8f70" target="_blank" rel="noopener">400 → 300 ↗</a>
         </p>
         <p>
-          <strong>With ClawCap.</strong> The first 100 was recovered:
-          <a href="https://stellar.expert/explorer/testnet/tx/bdefb89352c3143686828b4247bd47129983d35f5316921d8c96ed7f3b1ad4cf" target="_blank" rel="noopener">500 → 400 ↗</a>.
-          Ask for another 100 below and see the contract’s answer.
+          <strong>With ClawCap.</strong> We sent
+          <a data-receipt="earned" target="_blank" rel="noopener">100 ↗</a>, then
+          <a data-receipt="duplicate" target="_blank" rel="noopener">the same 100 again ↗</a>.
+          The extra payment was <a data-receipt="recovery" target="_blank" rel="noopener">recovered once ↗</a>.
+          Both approvers signed again: <a data-receipt="repeat" target="_blank" rel="noopener">refused ↗</a>.
+          A second ticket for that payment: <a data-receipt="ticket" target="_blank" rel="noopener">refused ↗</a>.
         </p>
+        <p class="panel-sub">All of these are signed testnet transactions. The two tokens are separate.</p>
         <p class="repeat-actions">
           <button type="button" id="jump-to-sim">Try to take 100 again ↓</button>
         </p>
@@ -117,7 +121,7 @@
         <button type="button" id="retry">Retry</button>
       </div>
       <section class="panel case" aria-labelledby="case-title">
-        <h2 id="case-title">Case #42 · Kofi’s duplicate payout</h2>
+        <h2 id="case-title">Kofi’s case · the duplicate payment</h2>
         <p class="panel-sub">
           <span class="mono">500 = 400 earned + 100 duplicate</span> · on-chain case
           <a class="mono" id="case-id" target="_blank" rel="noopener"></a>
@@ -125,14 +129,14 @@
 
         <div class="split" aria-live="polite">
           <div class="split-track" aria-hidden="true">
-            <div class="seg earned">400 earned · outside this case</div>
+            <div class="seg earned">400 earned</div>
             <div class="seg dup"><div class="dup-fill" id="dup-fill"></div><span>100 duplicate</span></div>
           </div>
           <div class="split-legend">
-            <span>Earned wages: outside case #42</span>
+            <span>Earned wages: outside this case</span>
             <span class="mono" id="cap-figure">— / 100 recovered</span>
           </div>
-          <p class="cap-foot mono" id="cap-foot">Reading case #42…</p>
+          <p class="cap-foot mono" id="cap-foot">Reading the case…</p>
         </div>
 
         <div class="sim" id="sim" aria-labelledby="sim-title">
@@ -152,12 +156,17 @@
               <label for="sim-amount">Any amount</label>
               <div class="sim-input">
                 <input id="sim-amount" name="amount" inputmode="decimal" autocomplete="off" placeholder="0.5" />
-                <span class="unit">BONUSD</span>
+                <span class="unit">PAYUSD</span>
               </div>
               <button type="submit">Simulate</button>
             </form>
           </details>
           <p class="sim-error" id="sim-error" role="alert" hidden></p>
+          <div class="sim-controls sim-partial">
+            <p>Another case still has 40 of its 100 left.</p>
+            <button type="button" data-partial="40">Take 40</button>
+            <button type="button" data-partial="41">Take 41</button>
+          </div>
           <table class="journal">
             <thead>
               <tr>
@@ -181,7 +190,8 @@
       <p>New cases for Kofi share a limit of 200 over roughly a day. The payroll app checks for duplicate reports: <a href="https://github.com/noegng/clawcap/tree/main/examples/payment-reference">see how</a>.</p>
       <p><strong>That limit covers openings, not withdrawals.</strong> Support can open new cases up to 200 in total caps per 17,280 ledgers. Both officers can execute them, and open cases remain executable until expiry.</p>
       <p><strong>Handle a shortfall.</strong> Add a repayment request if Kofi has spent the extra tokens. Clawback only burns tokens still in his account.</p>
-      <p><strong>Separate issuer permissions.</strong> Give minting its own approval process. The demo uses fixed supplies of test tokens.</p>
+      <p><strong>A second case can take more.</strong> The limit is per case. In this demo the case ID comes from the payment, so the contract refuses a second ticket for it. It cannot detect a case opened under an unrelated ID. Both approvers must check that before signing.</p>
+      <p><strong>Setup is one-way.</strong> After the issuer is locked, this prototype cannot issue more tokens, freeze an account, cancel a case or change its approvers. An issuer that needs those controls needs a contract that also exposes them.</p>
     </section>
 
     <details class="comparison-details" id="proof-technical">
@@ -198,7 +208,7 @@
           <tbody>
             <tr>
               <th scope="row">Kofi's balance</th>
-              <td class="mono">500 → 400 BONUSD</td>
+              <td class="mono">500 → 400 PAYUSD</td>
               <td class="mono" id="live-balance">Checking…</td>
             </tr>
             <tr>
@@ -223,13 +233,15 @@
       </section>
       <section class="panel audit" aria-labelledby="audit-title">
         <div class="audit-head">
-          <h2 id="audit-title">Audit — <code>pnpm verify</code>, in your browser</h2>
+          <h2 id="audit-title">Live checks in your browser</h2>
           <button type="button" id="run">Run again</button>
         </div>
         <p class="panel-sub" id="audit-summary">Reading testnet…</p>
         <ol class="checks" id="checks"></ol>
 
-        <h3>Recorded on testnet at setup</h3>
+        <p class="panel-sub"><code>pnpm verify</code> goes further: it decodes every receipt and compares the deployed code and settings.</p>
+
+        <h3>Recorded on testnet at setup (earlier BONUSD run)</h3>
         <ul class="recorded">
           <li>
             <span class="tag fail">WITHOUT CLAWCAP</span>
@@ -255,7 +267,7 @@
       </div>
       <p class="panel-sub">
         Same request—<strong>take 101 on a 100 mistake</strong>—compared across separate disposable testnet assets:
-        <code>MSIGUSD</code> (plain 2-of-2 multisig issuer), <code>BONUSD</code> (ClawCap case #42), and
+        <code>MSIGUSD</code> (plain 2-of-2 multisig issuer), <code>BONUSD</code> (an earlier ClawCap run), and
         <code>UNCAPUSD</code> (single-key issuer below). Multisig checks <em>who</em> signs, not <em>how much</em>.
       </p>
       <table class="compare-table">
@@ -282,7 +294,7 @@
           </tr>
           <tr>
             <th scope="row">ClawCap (<code>BONUSD</code>)<br /><span class="muted-note">Both officers, cap 100</span></th>
-            <td>Recorded pre-recovery failed tx<br /><span class="muted-note">+ live post-recovery RPC simulation</span></td>
+            <td>Recorded pre-recovery failed tx<br /><span class="muted-note">Signed by both officers</span></td>
             <td class="mono">Refused <code>Error(Contract, #11)</code><br />500 unchanged</td>
             <td class="mono" id="msig-live-clawcap">Checking…</td>
           </tr>
@@ -291,9 +303,8 @@
       <p class="evidence-legend">
         <strong>Distinguishing assets, states &amp; simulations:</strong>
         <code>MSIGUSD</code>, <code>UNCAPUSD</code>, and <code>BONUSD</code> are separate testnet assets.
-        Pre-ledger refusals (<code>tx_bad_auth</code>) never enter a ledger—the issuer’s on-chain thresholds are the durable proof.
-        ClawCap’s recorded <code>101</code> and <code>500</code> failures ran <em>before</em> the <code>100</code> recovery; <code>+1</code> ran <em>after</em>.
-        Clicking the simulator buttons under Incident #42 below runs a read-only Soroban RPC simulation against the <em>post-recovery</em> state (nothing signed).
+        Pre-ledger refusals (<code>tx_bad_auth</code>) never enter a ledger; the issuer’s on-chain thresholds are the durable proof.
+        The simulator above asks the live <code>PAYUSD</code> contract, after its recovery. Nothing is signed.
         Same check from a terminal: <code>pnpm verify:multisig</code>.
       </p>
         </section>
@@ -301,7 +312,7 @@
 
     <footer class="foot">
       <p>
-        Deployed <span class="mono" id="deployed-at"></span> on Stellar testnet · Same checks from a terminal:
+        Recorded <span class="mono" id="recorded-at"></span> on Stellar testnet · Same checks from a terminal:
         <code>pnpm verify</code> and <code>pnpm verify:multisig</code> ·
         <a href="https://github.com/noegng/clawcap" target="_blank" rel="noopener">Source</a>
       </p>

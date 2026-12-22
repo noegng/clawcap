@@ -38,7 +38,8 @@ import { clamp01, easeInOut, easeOut, lerp, rng, seg, type Ctx } from './pixel';
 
 export type AttackKind = 'drain' | 'typo' | 'replay';
 export type StoryAttackKind = 'replay' | 'drain';
-export type Outcome = 'blocked' | 'network' | 'allowed';
+/** `inconclusive`: the contract refused for a reason other than the cap, such as an expired case. */
+export type Outcome = 'blocked' | 'inconclusive' | 'network' | 'allowed';
 export type CaseBoxState = 'none' | 'active' | 'exhausted';
 
 /** One click in "Your turn": the claw lunges now, the testnet answer lands later. Times in seconds. */
@@ -88,7 +89,7 @@ export const SCENES: readonly SceneInfo[] = [
   {
     title: 'The second correction',
     caption:
-      'Payroll takes back 100 twice. That’s 200 gone. Kofi has just 300 left.\nTwo people approved each withdrawal. The system never checked whether the mistake had already been corrected.',
+      'Payroll takes back 100 twice. That’s 200 gone. Kofi has just 300 left.\nTwo people approved each withdrawal. Nothing kept track of what had already been taken back.',
     objective: 'WATCH THE CLAW',
     cues: [[0.1, 'whoosh'], [1.55, 'grab'], [2.5, 'whoosh'], [3.95, 'grab']],
     alt: 'A robotic claw drops from the platform tower and takes the pink coin, then returns for one of Kofi’s gold coins. Kofi looks shocked with 300 left.',
@@ -106,7 +107,7 @@ export const SCENES: readonly SceneInfo[] = [
   {
     title: 'Your turn',
     caption:
-      'Kofi’s balance is now 400 BONUSD and this correction case (#42) is spent. Try to take 100 again in a live read-only simulation on Stellar testnet. Nothing is signed.',
+      'Kofi’s balance is now 400 and this correction case is spent. Try to take 100 again in a live read-only simulation on Stellar testnet. Nothing is signed.',
     objective: 'TRY TO TAKE MORE',
     alt: 'Kofi’s wallet holds only his four gold coins behind a cyan shield, next to an empty dashed case slot marked zero. The claw wears a ClawCap limiter ready to test a repeat withdrawal.',
   },
@@ -381,7 +382,7 @@ function yourTurn(ctx: Ctx, layer: Layer, overlay: (() => void)[], f: FrameState
     });
   } else {
     if (outcome.type === 'allowed' && after >= 0) layer.mood = 'shocked';
-    const label = outcome.type === 'network' ? 'NO SIGNAL' : 'NOT REFUSED?';
+    const label = { network: 'NO SIGNAL', inconclusive: 'UNCLEAR', allowed: 'NOT REFUSED?' }[outcome.type];
     overlay.push(() => after >= 0 && drawLabel(ctx, label, W / 2, 100, P.amber, 2));
   }
   layer.claw = toward(pose, { x: REST.x, y: REST.y, open: REST.open }, easeOut(seg(after, 0.3, 1.2)));

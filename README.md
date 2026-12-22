@@ -15,19 +15,23 @@ Kofi earned 400 delivering orders. Payroll sent him 100 extra by mistake. Two pe
 | Starting balance 500 | First correction | Second request | Balance |
 |---|---|---|---|
 | Two signatures on each transaction | [100 removed](https://stellar.expert/explorer/testnet/tx/45a984563a4c25e6722bb5bdc6149b0955c508ddc7ff0ee5fdfe23813cbbd997) | [Another 100 removed](https://stellar.expert/explorer/testnet/tx/60f7467b853317736de03b9dfc46aa7b511802871d80d8f83d9efcf227ec8f70) | **300** |
-| ClawCap · case #42, cap 100 | [100 removed](https://stellar.expert/explorer/testnet/tx/bdefb89352c3143686828b4247bd47129983d35f5316921d8c96ed7f3b1ad4cf) | 100 refused in simulation | **400** |
+| ClawCap · one case, cap 100 | [100 removed](https://stellar.expert/explorer/testnet/tx/4aabbe5a87250efef66293d6553760948eb9ae10dfc1e4a7d4ddbc31ba4e4e4c) | [Signed again, refused](https://stellar.expert/explorer/testnet/tx/ae089fc98acdf8de1538cb37e3fe36e9438596cf5ddbb4597bd62df1cfb79cbd) | **400** |
 
-In the comic, choose **Take 100 again** to simulate a fresh request on the spent case. The two withdrawals in the first row are signed transactions on a separate testnet asset.
+Every result above is a signed testnet transaction. The first row uses a separate comparison token.
+
+The ClawCap row starts from a real duplicate: [100 paid](https://stellar.expert/explorer/testnet/tx/783386f2a8ed5fc66d19ff528345b8dbdc5f95d60d2ba6dc615920c0c8c479a3), then [the same 100 paid again](https://stellar.expert/explorer/testnet/tx/9b9a509d2bbe4e50dfabd3dac5e945de37209788a9fae5d498dd7ba4689e1f18). When a second team reported that same payment, [the contract refused to open another case](https://stellar.expert/explorer/testnet/tx/5c480a0da2325a952f45b34fac1fd200f42acaff508ea925ed0829c1c152aa37), because the case ID is derived from the payment.
+
+In the comic, **Take 100 again** asks the live contract the same question without signing anything.
 
 ## Who it’s for
 
-Payroll platforms and regulated asset issuers on Stellar can use ClawCap when two signatures alone cannot prevent a repeated correction. The issuer must control the asset and enable clawback.
+Payroll platforms and token issuers on Stellar can use ClawCap when two signatures alone cannot prevent a repeated correction. The issuer must control the asset, enable clawback and accept a fixed supply: once setup is finished, this prototype has no mint, freeze or cancel function.
 
-[OpenZeppelin’s SAC admin tools](https://docs.openzeppelin.com/stellar-contracts/tokens/fungible/sac-admin-generic) help developers customize asset permissions. Its [spending policies](https://docs.openzeppelin.com/stellar-contracts/accounts/policies) address account spending. ClawCap tracks the amount already recovered against a particular case, even when both officers authorize the next request.
+A contract that administers a Stellar asset is an established pattern. [OpenZeppelin’s example](https://github.com/OpenZeppelin/stellar-contracts/blob/main/examples/sac-admin-generic/src/contract.rs) already limits how much each operator can mint, but its clawback branch checks only who is calling, not the amount. Its [spending policies](https://docs.openzeppelin.com/stellar-contracts/accounts/policies) limit what an account spends. ClawCap adds the missing record: how much has already been recovered for one particular mistake.
 
 ## How it works
 
-1. **Support** checks the payroll records and opens a case for an account, amount and expiry. The contract knows the case ID. Our [optional client example](examples/payment-reference/) flags two tickets for the same payment before signing. The deployed contract does not check payment references.
+1. **Support** checks the payroll records and opens a case for an account, amount and expiry. Our [client example](examples/payment-reference/) derives the case ID from the payment, so two tickets for one payment get the same ID and the contract refuses the second. The contract itself does not read payments: it cannot recognise a case opened under an unrelated ID.
 2. **Finance and Compliance** authorize each recovery. Neither can open a case.
 3. **ClawCap** adds the request to prior recoveries. It burns the approved amount from the current balance only if the total stays within the cap. Even two requests of 60 would exceed a cap of 100.
 
@@ -41,13 +45,13 @@ flowchart LR
 
 ### Why the issuer cannot bypass the cap
 
-The [setup script](scripts/setup-and-demo.ts) makes ClawCap the administrator of the Stellar Asset Contract, then disables the original issuer’s master key and leaves no active signers. The [Soroban contract](contracts/clawcap/src/lib.rs) has no upgrade, mint or admin replacement function. Its `require_auth()` checks enforce the three separate roles.
+The [setup script](scripts/setup-and-demo.ts) makes ClawCap the administrator of the Stellar Asset Contract, then disables the original issuer’s master key and leaves no active signers. The [Soroban contract](contracts/clawcap/src/lib.rs) has no upgrade, mint, freeze or admin replacement function. Its `require_auth()` checks enforce the three separate roles.
 
 One case has one cap. Support can also open cases worth up to 200 BONUSD in total for one account in any window of 17,280 ledgers (about a day). That window limits case openings, not withdrawals: a case opened earlier stays executable until its `expiry_ledger`, and the contract sets no maximum expiry. See the [contract interface and error codes](CONTRACTS.md).
 
 ## How to run
 
-With Node.js 22.12+ and pnpm, verify the two withdrawals and the capped recovery without a wallet, secrets or environment variables.
+With Node.js 22.12+ and pnpm, check every receipt above without a wallet, secrets or environment variables.
 
 ```bash
 git clone https://github.com/noegng/clawcap.git
@@ -56,18 +60,18 @@ pnpm install --frozen-lockfile
 pnpm verify
 ```
 
-The [verifier](scripts/verify-demo.ts) reads the issuer lock and asset administrator, confirms Kofi’s recovery and balance, then simulates another 100. It also checks the comparison issuer and scans the public files for secrets.
+The [verifier](scripts/verify-demo.ts) decodes each receipt (contract, function, arguments, sender, balance change) and compares the deployed Wasm, roles and limits with this repository. It then asks the live contracts for refused amounts again.
 
 | Task | Command |
 |---|---|
 | Start the comic locally | `pnpm --dir web install --frozen-lockfile && pnpm web:dev` |
 | Check the plain multisig comparison | `pnpm verify:multisig` |
-| Check the cumulative 60 + 60 cap witness | `pnpm verify:fractional` |
+| Record a new duplicate-payment run | `pnpm demo:payment-case` |
 | Build the Soroban Wasm | `stellar contract build` |
 | Run TypeScript tests | `pnpm test` |
 | Run contract tests | `cargo test` |
 
-Rebuilding the Wasm requires `stellar-cli` 30+ (tested with `30.1.0`), Rust stable, and the `wasm32v1-none` target (`rustup target add wasm32v1-none`).
+Rebuilding the Wasm requires `stellar-cli` 30+ (tested with `30.1.0`), Rust `1.99.1` (another compiler version can produce a different hash), and the `wasm32v1-none` target (`rustup target add wasm32v1-none`).
 
 **Reproducible build:** the Wasm built from this repo has SHA-256 `8a7515760b44d4a746e46c9c22f0da6bdbb9ff5e1f19d0a683c77d0330a2b19e`, identical to the deployed contract (`CA5M4QKCG4PETEIHOQKBITO7DPGCEHAUQZ3FVIXRYTZ3EMW3D657HJCH`). Verify locally:
 
@@ -78,7 +82,7 @@ stellar contract fetch --id CA5M4QKCG4PETEIHOQKBITO7DPGCEHAUQZ3FVIXRYTZ3EMW3D657
 shasum -a 256 /tmp/deployed-clawcap.wasm
 ```
 
-The case expires at ledger 6956810. Testnet resets can invalidate these records and RPC diagnostics expire. To create a fresh testnet deployment, build the release Wasm with `stellar contract build` and run `pnpm demo:setup`. This replaces the local deployment files.
+The duplicate-payment case expires at ledger 8105552, about 100 days after it was recorded. The earlier BONUSD case expires at ledger 6956810, around 24 January 2027; from then on, `pnpm verify` expects the expiry refusal there. Testnet resets can invalidate these records and RPC diagnostics expire. To create a fresh deployment, build the release Wasm with `stellar contract build` and run `pnpm demo:setup`. This replaces the local deployment files.
 
 ### Connect a payroll app
 
@@ -97,7 +101,7 @@ The [repeated correction receipts](deployments/repeated-correction.json) identif
 <details>
 <summary>Transaction history, issuer lock and individual amount checks</summary>
 
-**All seven transactions below were signed and recorded on Stellar testnet**, including the failed attempts. The first row uses a separate token to show what happens without ClawCap. The remaining rows use BONUSD.
+**All seven transactions below were signed and recorded on Stellar testnet**, including the failed attempts. The first row uses a separate token to show what happens without ClawCap. The remaining rows use BONUSD, an earlier run.
 
 | Action | Result | Stellar Expert |
 |---|---|---|
@@ -123,14 +127,15 @@ A separate asset, `MSIGUSD`, needs two signatures for every operation. One signa
 
 ### Two partial recoveries
 
-On a case capped at 100, [a first recovery of 60 succeeded](https://stellar.expert/explorer/testnet/tx/3870cb0d679201406e4802bd6628f74373bf6b99fe3976dddd604e3e4a91880a) and [a second 60 was refused](https://stellar.expert/explorer/testnet/tx/e57770445f3156aa776e4df2614689a0c1481134c2862969f72a983bbb7bdeb0), leaving 440 of 500. This run uses another asset, `FRACUSD`, and a [separate contract](https://stellar.expert/explorer/testnet/contract/CDRL2UMBI7FAKWFZW5U2IXKKD72JBARDHN3UWMBC4Z3SK7YCS4R7MBNN). Check it with `pnpm verify:fractional`, or record a new run with `pnpm demo:fractional`.
+On a case capped at 100, [a first recovery of 60 succeeded](https://stellar.expert/explorer/testnet/tx/933c6219fa5034b3cfdf3892ff5d03aa7cba027839c90f260fba5587d7d93b32) and [a second 60 was refused](https://stellar.expert/explorer/testnet/tx/e0662023eb6715dc5980cab279223b415aa3987602f630784c2c11c060ec3700), leaving 440 of 500. This run uses another asset, `FRACUSD`, and a [separate contract](https://stellar.expert/explorer/testnet/contract/CCVRNQCHY6RFYEZEKP6FBBTWXIMMDZ3OEANB3VJDKSSAYHBPJQ7QMGQ7). `pnpm verify` checks it; `pnpm demo:fractional` records a new run.
 
 </details>
 
 ## Design choices and next steps
 
-- **Duplicate cases:** the contract sees only a case ID, so Support could open two cases for one payment. The [payroll example](examples/payment-reference/) catches that before signing, using the network, transaction hash and operation index.
-- **No way to undo a recovery:** `sac.clawback()` burns the tokens, and this contract cannot mint replacements.
+- **A second case can take more:** the cap is per case. If Support opens a case under an unrelated ID and both officers sign it, another 100 can go. [The client example](examples/payment-reference/) lets each officer recompute the ID from the payment before signing.
+- **Setup is one-way:** the supply is fixed, accounts cannot be frozen, and burned tokens cannot be replaced. An issuer that needs those controls needs a contract that also exposes them.
+- **No cancellation:** an open case stays executable until it expires, and cases opened in different windows add up. A maximum expiry and a `close_case` function are the next contract changes.
 - **Already-spent funds:** Clawback can only burn tokens still in the holder’s account; any shortfall requires an off-chain repayment flow.
 - **Separate deploy and `init`:** `init` is called after deployment rather than in a Soroban `__constructor`. Deployers must verify `get_config()` matches the expected roles and bounds before calling `sac.set_admin(clawcap)` and locking the Classic issuer key.
 
@@ -138,7 +143,7 @@ On a case capped at 100, [a first recovery of 60 succeeded](https://stellar.expe
 
 No payroll team has piloted the prototype yet. The next step is to compare its case-opening rules with how an operator handles duplicates, shortfalls and exceptional orders.
 
-[SDF’s Q3 2026 report](https://stellar.org/blog/foundation-news/q3-2026-the-rail-put-to-work) describes U.S. Bank testing freeze and clawback on Stellar.
+[SDF’s Q3 2026 report](https://stellar.org/blog/foundation-news/q3-2026-the-rail-put-to-work) describes U.S. Bank testing issuance, freeze and clawback on Stellar. ClawCap addresses only the clawback part.
 
 ## License
 

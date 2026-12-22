@@ -1,19 +1,6 @@
-// The checks of `pnpm verify` (scripts/verify-demo.ts), `pnpm verify:fractional`,
-// and `pnpm verify:multisig` (scripts/verify-multisig.ts), run from the browser.
-import {
-  Account,
-  BASE_FEE,
-  Contract,
-  Networks,
-  TransactionBuilder,
-  nativeToScVal,
-  xdr,
-} from '@stellar/stellar-sdk/base';
-import fractionalJson from '../../deployments/fractional-correction.json';
-import {
-  checkFractionalCorrectionProof,
-  type FractionalCorrectionProof,
-} from '../../scripts/lib/fractional-core';
+// Live reads for the proof view. `pnpm verify` (scripts/verify-demo.ts) goes further: it also
+// decodes every receipt and compares the deployed Wasm and configuration.
+import { checkFractionalCorrectionProof } from '../../scripts/lib/fractional-core';
 import {
   checkMultisigComparisonProof,
   checkTwoOfTwoIssuer,
@@ -22,7 +9,6 @@ import {
   checkBalanceTransition,
   checkIssuerLocked,
   EXCEEDS_CASE_CAP_ERROR_CODE,
-  extractContractErrorCode,
   findSecretLeaks,
   getAssetBalanceStroops,
   type IssuerLockCheckResult,
@@ -35,6 +21,8 @@ import {
   horizonTransaction,
   multisigComparison,
   NetworkError,
+  partialCase,
+  payment,
   proof,
   readSacAdmin,
   simulateClawback,
@@ -42,83 +30,22 @@ import {
   type Simulation,
 } from './stellar';
 
-export const DRAIN_STROOPS = 5_000_000_000n; // 500 BONUSD, Kofi's whole payout
-export const OVER_CAP_STROOPS = 1_010_000_000n; // 101 BONUSD
-export const REPLAY_STROOPS = 10_000_000n; // 1 BONUSD
-export const EXPECTED_HOLDER_AFTER_STROOPS = 4_000_000_000n; // 400 BONUSD
+export const DRAIN_STROOPS = 5_000_000_000n; // 500, Kofi's whole payout
+export const OVER_CAP_STROOPS = 1_010_000_000n; // 101
+export const REPLAY_STROOPS = 10_000_000n; // 1
+export const EXPECTED_HOLDER_AFTER_STROOPS = 4_000_000_000n; // 400
 
 export const CHECK_NAMES = [
-  'No secrets in artifacts',
+  'No secret key in the published records',
   'Classic issuer locked on Horizon',
-  'sac.admin() equals clawcapContractId',
-  '100 BONUSD clawback tx confirmed & live holder balance = 400 BONUSD',
-  'Live RPC simulation execute_clawback(101 BONUSD) fails with Error(Contract, #11)',
-  'Live RPC simulation execute_clawback(+1 BONUSD) fails with Error(Contract, #11)',
+  'sac.admin() equals the ClawCap contract',
+  'Recorded recovery of 100 confirmed & live balance = 400 PAYUSD',
+  'Signed repeat of the same 100 and second ticket both failed on the ledger',
+  'Live RPC simulation execute_clawback(101 PAYUSD) fails with Error(Contract, #11)',
+  'Live RPC simulation execute_clawback(+1 PAYUSD) fails with Error(Contract, #11)',
   'Side-by-side baseline: standard issuer (no ClawCap) allowed 101 UNCAPUSD (500 → 399)',
   'Cumulative cap witness (FRACUSD): 60 accepted (500 → 440), second 60 refused (#11)',
 ] as const;
-
-const fractional = fractionalJson as FractionalCorrectionProof;
-
-function hexToBytes(hex: string): Uint8Array {
-  const bytes = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < bytes.length; i += 1) {
-    bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-  }
-  return bytes;
-}
-
-async function simulateFractionalRetry(): Promise<{ code: number | null; latestLedger: number }> {
-  const contract = new Contract(fractional.clawcapContractId);
-  const op = contract.call(
-    'execute_clawback',
-    xdr.ScVal.scvBytes(hexToBytes(fractional.caseIdHex)),
-    nativeToScVal(BigInt(fractional.secondClawbackAttempt.amountStroops), { type: 'i128' }),
-  );
-  const tx = new TransactionBuilder(new Account(fractional.executorAPublicKey, '0'), {
-    fee: BASE_FEE,
-    networkPassphrase: Networks.TESTNET,
-  })
-    .addOperation(op)
-    .setTimeout(30)
-    .build();
-
-  let response: Response;
-  try {
-    response = await fetch(fractional.rpcUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'simulateTransaction',
-        params: { transaction: tx.toXDR() },
-      }),
-      signal: AbortSignal.timeout(15_000),
-    });
-  } catch (err) {
-    throw new NetworkError(
-      `${new URL(fractional.rpcUrl).host} unreachable (${err instanceof Error ? err.message : String(err)})`,
-    );
-  }
-  if (!response.ok) {
-    throw new NetworkError(`${new URL(fractional.rpcUrl).host} answered HTTP ${response.status}`);
-  }
-  const body = (await response.json()) as {
-    result?: { latestLedger: number; error?: string };
-    error?: { message?: string };
-  };
-  if (!body.result) {
-    throw new NetworkError(`RPC error: ${body.error?.message ?? 'empty response'}`);
-  }
-  if (!body.result.error) {
-    return { code: null, latestLedger: body.result.latestLedger };
-  }
-  return {
-    code: extractContractErrorCode(body.result.error),
-    latestLedger: body.result.latestLedger,
-  };
-}
 
 export type CheckOutcome =
   | { status: 'pass'; detail: string }
@@ -169,14 +96,14 @@ export async function runChecks(
 ): Promise<void> {
   const tasks: (() => Promise<string>)[] = [
     async () => {
-      const leaks = [...findSecretLeaks(deployment), ...findSecretLeaks(proof)];
+      const leaks = [payment, deployment, proof, partialCase].flatMap((record) => findSecretLeaks(record));
       if (leaks.length > 0) {
         throw new Error(`Secret key pattern found at ${leaks.join(', ')}`);
       }
-      return 'No S… secret key in testnet.json or testnet-proof.json';
+      return 'No S… secret key in the four ClawCap records';
     },
     async () => {
-      const lock = checkIssuerLocked(await horizonAccount(deployment.issuerPublicKey));
+      const lock = checkIssuerLocked(await horizonAccount(payment.issuerPublicKey));
       facts.issuer = lock;
       if (!lock.locked) {
         throw new Error(lock.reason ?? 'Issuer account is not locked');
@@ -186,33 +113,37 @@ export async function runChecks(
     async () => {
       const { admin } = await readSacAdmin();
       facts.sacAdmin = admin;
-      if (admin !== deployment.clawcapContractId) {
-        throw new Error(`Expected ${deployment.clawcapContractId}, got ${admin}`);
+      if (admin !== payment.clawcapContractId) {
+        throw new Error(`Expected ${payment.clawcapContractId}, got ${admin}`);
       }
       return `sac.admin() = ${admin}`;
     },
     async () => {
       const [tx, holder] = await Promise.all([
-        horizonTransaction(proof.accept100TxHash),
-        horizonAccount(deployment.holderPublicKey),
+        horizonTransaction(payment.recovery.txHash),
+        horizonAccount(payment.holderPublicKey),
       ]);
       facts.tx = tx;
       if (!tx.successful) {
         throw new Error(`Transaction ${tx.hash} was not successful`);
       }
-      const balance = getAssetBalanceStroops(holder, deployment.assetCode, deployment.issuerPublicKey);
+      const balance = getAssetBalanceStroops(holder, payment.assetCode, payment.issuerPublicKey);
       if (balance === null) {
-        throw new Error(`Holder has no ${deployment.assetCode} trustline`);
+        throw new Error(`Holder has no ${payment.assetCode} trustline`);
       }
       facts.holderBalanceStroops = balance;
       if (balance !== EXPECTED_HOLDER_AFTER_STROOPS) {
-        throw new Error(`Expected live balance 400 ${deployment.assetCode}, got ${balance} stroops`);
+        throw new Error(`Expected live balance 400 ${payment.assetCode}, got ${balance} stroops`);
       }
-      const transition = checkBalanceTransition(proof.holderBalanceBefore, balance, proof.caseCap);
-      if (!transition.valid) {
-        throw new Error(transition.reason ?? 'Invalid balance transition');
-      }
-      return `tx confirmed in ledger ${tx.ledger} · balance 500 → 400 ${deployment.assetCode}`;
+      return `tx confirmed in ledger ${tx.ledger} · 400 ${payment.assetCode} left`;
+    },
+    async () => {
+      const [repeat, ticket] = await Promise.all([
+        horizonTransaction(payment.secondRecovery.failedTxHash),
+        horizonTransaction(payment.secondTicket.failedTxHash),
+      ]);
+      if (repeat.successful || ticket.successful) throw new Error('A recorded refusal unexpectedly succeeded');
+      return `successful = false in ledgers ${repeat.ledger} and ${ticket.ledger}`;
     },
     () => expectExceedsCaseCap(OVER_CAP_STROOPS),
     () => expectExceedsCaseCap(REPLAY_STROOPS),
@@ -245,13 +176,13 @@ export async function runChecks(
       return `tx confirmed in ledger ${tx.ledger} · balance 500 → 399 ${proof.baselineAssetCode} without ClawCap`;
     },
     async () => {
-      const artifact = checkFractionalCorrectionProof(fractional);
+      const artifact = checkFractionalCorrectionProof(partialCase);
       if (!artifact.valid) throw new Error(artifact.reason);
       const [firstTx, secondTx, holder, sim] = await Promise.all([
-        horizonTransaction(fractional.firstClawback.txHash),
-        horizonTransaction(fractional.secondClawbackAttempt.failedTxHash),
-        horizonAccount(fractional.holderPublicKey),
-        simulateFractionalRetry(),
+        horizonTransaction(partialCase.firstClawback.txHash),
+        horizonTransaction(partialCase.secondClawbackAttempt.failedTxHash),
+        horizonAccount(partialCase.holderPublicKey),
+        simulateClawback(BigInt(partialCase.secondClawbackAttempt.amountStroops), partialCase),
       ]);
       if (!firstTx.successful) {
         throw new Error(`First 60 tx ${firstTx.hash} was not successful`);
@@ -261,18 +192,18 @@ export async function runChecks(
       }
       const liveBalance = getAssetBalanceStroops(
         holder,
-        fractional.assetCode,
-        fractional.issuerPublicKey,
+        partialCase.assetCode,
+        partialCase.issuerPublicKey,
       );
-      if (liveBalance !== BigInt(fractional.firstClawback.balanceAfterStroops)) {
+      if (liveBalance !== BigInt(partialCase.firstClawback.balanceAfterStroops)) {
         throw new Error(
-          `Expected live balance 440 ${fractional.assetCode}, got ${String(liveBalance)} stroops`,
+          `Expected live balance 440 ${partialCase.assetCode}, got ${String(liveBalance)} stroops`,
         );
       }
-      if (sim.code !== EXCEEDS_CASE_CAP_ERROR_CODE) {
-        throw new Error(`Expected live RPC Error(Contract, #11), got ${String(sim.code)}`);
+      if (sim.ok || sim.code !== EXCEEDS_CASE_CAP_ERROR_CODE) {
+        throw new Error(`Expected live RPC Error(Contract, #11), got ${describeRejection(sim)}`);
       }
-      return `60 confirmed in ledger ${firstTx.ledger} · 2nd 60 failed in ledger ${secondTx.ledger} · live balance 440 ${fractional.assetCode} · sim Error(Contract, #11)`;
+      return `60 confirmed in ledger ${firstTx.ledger} · 2nd 60 failed in ledger ${secondTx.ledger} · live balance 440 ${partialCase.assetCode} · sim Error(Contract, #11)`;
     },
   ];
 
@@ -285,7 +216,7 @@ export const MULTISIG_CHECK_NAMES = [
   'Multisig comparison artifact is valid and secret-free',
   'MSIGUSD issuer is a 2-of-2 on Horizon (1 signature cannot claw back)',
   'Two signatures took 101 MSIGUSD (500 → 399 live balance)',
-  'ClawCap refused 101 BONUSD on case #42 (recorded failed tx on Horizon)',
+  'ClawCap refused 101 BONUSD on a cap of 100 (recorded failed tx on Horizon)',
 ] as const;
 
 /** Runs the four `pnpm verify:multisig` checks concurrently against Horizon testnet. */

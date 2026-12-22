@@ -29,6 +29,7 @@ const WASM_PATH = path.join(REPO_ROOT, 'target/wasm32v1-none/release/clawcap.was
 
 const ASSET_CODE = 'PAYUSD';
 const PAYMENTS = ['300', '100', '100'] as const;
+const PAID_STROOPS = 5_000_000_000n;
 const DUPLICATE_STROOPS = 1_000_000_000n;
 const LIMITS = { maxCaseCap: DUPLICATE_STROOPS, maxWindowCap: 2_000_000_000n, windowLedgers: 17_280 };
 
@@ -66,15 +67,25 @@ async function main(): Promise<void> {
     nativeToScVal(DUPLICATE_STROOPS, { type: 'i128' }),
     nativeToScVal(expiryLedger, { type: 'u32' }),
   );
-  const recover = d.clawcap.call(
-    'execute_clawback',
-    nativeToScVal(caseId, { type: 'bytes' }),
-    nativeToScVal(DUPLICATE_STROOPS, { type: 'i128' }),
-  );
+  const clawback = (amount: bigint) =>
+    d.clawcap.call(
+      'execute_clawback',
+      nativeToScVal(caseId, { type: 'bytes' }),
+      nativeToScVal(amount, { type: 'i128' }),
+    );
+  const recover = clawback(DUPLICATE_STROOPS);
 
   const openBudget = await simulateBudget(d.rpcServer, d.opener, open);
   const opened = await submitSorobanOperation(d.rpcServer, d.opener, open);
   const recoverBudget = await simulateBudget(d.rpcServer, d.executorA, recover);
+  const wholeBalance = await recordRefusedOperation(
+    d.rpcServer,
+    d.executorA,
+    clawback(PAID_STROOPS),
+    recoverBudget,
+    EXCEEDS_CASE_CAP_ERROR_CODE,
+    d.executorB,
+  );
   const recovered = await submitSorobanOperation(d.rpcServer, d.executorA, recover, [d.executorB]);
   const secondRecovery = await recordRefusedOperation(
     d.rpcServer,
@@ -114,6 +125,11 @@ async function main(): Promise<void> {
     duplicatePayment,
     caseIdHex,
     openCase: { txHash: opened.hash, expiryLedger },
+    wholeBalance: {
+      failedTxHash: wholeBalance.hash,
+      amountStroops: PAID_STROOPS.toString(),
+      errorCode: EXCEEDS_CASE_CAP_ERROR_CODE,
+    },
     recovery: { txHash: recovered.hash, amountStroops: DUPLICATE_STROOPS.toString() },
     secondRecovery: {
       failedTxHash: secondRecovery.hash,

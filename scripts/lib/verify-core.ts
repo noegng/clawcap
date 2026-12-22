@@ -83,6 +83,7 @@ export interface BalanceTransitionResult {
 
 export const STROOPS_PER_UNIT = 10_000_000n;
 export const CASE_ALREADY_EXISTS_ERROR_CODE = 6;
+export const CASE_EXPIRED_ERROR_CODE = 8;
 export const EXCEEDS_CASE_CAP_ERROR_CODE = 11;
 
 const CONTRACT_ERROR_REGEX = /Error\(\s*Contract\s*,\s*#(\d+)\s*\)/i;

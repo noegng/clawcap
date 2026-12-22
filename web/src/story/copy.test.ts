@@ -33,7 +33,7 @@ describe('comic hook', () => {
   it('explains the repeated approval and keeps the separate 101 experiment in the proof view', () => {
     const receipt = SCENES[2]!.caption.split('\n')[1]!;
     expect(receipt).toContain('Two people approved each withdrawal');
-    expect(receipt).toContain('already been corrected');
+    expect(receipt).toContain('already been taken back');
     expect(SCENES[2]!.caption).not.toMatch(/101|MSIGUSD/);
     expect(read('./story.ts')).not.toContain('buildSceneTwoWitnessFacts');
     const proof = html.slice(html.indexOf('id="proof-view"'));
@@ -56,12 +56,12 @@ describe('comic hook', () => {
     expect(recovery.stampAt).toBeDefined();
   });
 
-  it('marks interactive tries as read-only simulations on BONUSD after case #42 is exhausted at 400', () => {
+  it('marks interactive tries as read-only simulations after the case is exhausted at 400', () => {
     const yourTurn = SCENES[ATTACK_SCENE]!;
     expect(yourTurn.title).toMatch(/your turn/i);
     expect(yourTurn.caption).toMatch(/400/);
     expect(yourTurn.caption).toMatch(/spent|exhausted|already/i);
-    expect(yourTurn.caption).toMatch(/BONUSD/);
+    expect(yourTurn.caption).not.toMatch(/BONUSD|PAYUSD|#42/);
     expect(yourTurn.caption).toMatch(/read-only|simulation/i);
     expect(yourTurn.caption).toMatch(/nothing is signed/i);
     expect(yourTurn.alt).not.toMatch(/pink coin/i);
@@ -207,5 +207,20 @@ describe('case vs payment distinction (P1)', () => {
   it('avoids ambiguous "paid 100 twice" phrasing in index.html meta description and masthead (P0-3)', () => {
     expect(html).toContain('A payroll bug sent Kofi the same payment of 100 twice.');
     expect(text(between('class="masthead"', '</h1>'))).toContain('A payroll bug sent the same payment of 100 twice.');
+  });
+});
+
+describe('scope of the prototype', () => {
+  const limits = between('class="limits"', '</section>');
+
+  it('says that setup ends minting and freezing instead of advising on them', () => {
+    expect(limits).toMatch(/cannot issue more tokens, freeze an account, cancel a case/i);
+    expect(html).not.toMatch(/give minting its own/i);
+    expect(read('../../../README.md')).toMatch(/no mint, freeze/i);
+  });
+
+  it('says that a second case under an unrelated ID can take more', () => {
+    expect(limits).toMatch(/a second case can take more/i);
+    expect(limits).toMatch(/cannot detect a case opened under an unrelated ID/i);
   });
 });

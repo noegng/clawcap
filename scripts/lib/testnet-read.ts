@@ -14,7 +14,9 @@ import {
   xdr,
 } from '@stellar/stellar-sdk';
 import {
+  CASE_EXPIRED_ERROR_CODE,
   checkIssuerLocked,
+  EXCEEDS_CASE_CAP_ERROR_CODE,
   extractContractErrorCode,
   findInvocationProblem,
   getAssetBalanceStroops,
@@ -189,10 +191,23 @@ export class DeploymentReader {
     });
   }
 
-  /** Asks the live contract for `amount` more on this case and requires one specific refusal. */
-  assertClawbackRefusedNow(caseIdHex: string, amount: bigint, errorCode: number): Promise<void> {
+  /**
+   * Asks the live contract for `amount` more on this case and requires the cap refusal,
+   * or the expiry refusal once the case is past its last ledger.
+   */
+  async assertClawbackRefusedNow(caseIdHex: string, amount: bigint): Promise<string> {
+    const [{ expiry_ledger }, { sequence }] = await Promise.all([
+      this.getCase(caseIdHex),
+      this.rpcServer.getLatestLedger(),
+    ]);
+    const expired = sequence > expiry_ledger;
     const operation = this.clawcap.call('execute_clawback', bytes(caseIdHex), i128(amount));
-    return this.assertRefusedNow(this.deployed.executorAPublicKey, operation, errorCode);
+    await this.assertRefusedNow(
+      this.deployed.executorAPublicKey,
+      operation,
+      expired ? CASE_EXPIRED_ERROR_CODE : EXCEEDS_CASE_CAP_ERROR_CODE,
+    );
+    return expired ? 'Error(Contract, #8) [CaseExpired]' : 'Error(Contract, #11) [ExceedsCaseCap]';
   }
 
   assertOpenCaseRefusedNow(openCase: OpenCase, errorCode: number): Promise<void> {

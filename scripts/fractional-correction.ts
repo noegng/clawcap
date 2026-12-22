@@ -75,11 +75,11 @@ async function main(): Promise<void> {
     throw new Error(`Expected initial balance ${INITIAL_BALANCE_STROOPS}, got ${balanceBefore}`);
   }
 
-  // Open a cap-100 case expiring ~35 days out so judges can verify live RPC simulations.
+  // About 100 days, so the case outlives the judging period.
   const caseIdBytes = crypto.randomBytes(32);
   const caseIdHex = caseIdBytes.toString('hex');
   const latestLedger = (await rpcServer.getLatestLedger()).sequence;
-  const expiryLedger = latestLedger + 600_000;
+  const expiryLedger = latestLedger + 1_730_000;
 
   console.log(`[case] Opening case with cap=100 FRACUSD, expiry=${expiryLedger}...`);
   const openRes = await submitSorobanOperation(

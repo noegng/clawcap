@@ -1,5 +1,5 @@
 // Pure helpers for presenting and verifying the real 2-of-2 multisig witness (MSIGUSD)
-// beside ClawCap (BONUSD), keeping assets, recorded states, and simulations distinct.
+// beside ClawCap, keeping assets, recorded states, and simulations distinct.
 import type { MultisigComparisonProof } from '../../scripts/lib/multisig-core';
 import { getAssetBalanceStroops, type HorizonAccountLike } from '../../scripts/lib/verify-core';
 import type { AttackKind, Outcome } from './story/scenes';
@@ -72,20 +72,20 @@ export function buildRepeatAttackWitness(ctx: {
   outcome: Outcome;
   assetCode: string;
   simSummary: string;
-  accept100TxHash: string;
+  refusedTxHash: string;
 }): StoryWitnessFact[] {
-  const tone = ctx.outcome === 'blocked' ? 'good' : ctx.outcome === 'network' ? 'neutral' : 'bad';
+  const tone = ctx.outcome === 'blocked' ? 'good' : ctx.outcome === 'allowed' ? 'bad' : 'neutral';
   return [
     {
       tone,
       badge: 'Live simulation',
-      detail: `Read-only RPC on exhausted case #42 (400 ${ctx.assetCode} left, nothing signed): ${ctx.simSummary}.`,
+      detail: `Read-only RPC on the spent case (400 ${ctx.assetCode} left, nothing signed): ${ctx.simSummary}.`,
     },
     {
       tone: 'neutral',
       badge: 'Recorded receipt',
-      detail: `The first 100 ${ctx.assetCode} recovery is recorded on-chain (500 → 400); no second 100 tx was submitted.`,
-      link: { href: txUrl(ctx.accept100TxHash), label: `100 receipt ${short(ctx.accept100TxHash)} ↗` },
+      detail: `Both officers also signed this second 100 ${ctx.assetCode} for real. The ledger records the refusal; Kofi kept 400.`,
+      link: { href: txUrl(ctx.refusedTxHash), label: `Refused tx ${short(ctx.refusedTxHash)} ↗` },
     },
   ];
 }

@@ -12,8 +12,12 @@ import {
 } from '@stellar/stellar-sdk/base';
 import deploymentJson from '../../deployments/testnet.json';
 import multisigComparisonJson from '../../deployments/multisig-comparison.json';
+import fractionalJson from '../../deployments/fractional-correction.json';
+import paymentJson from '../../deployments/payment-case.json';
 import proofJson from '../../deployments/testnet-proof.json';
+import type { FractionalCorrectionProof } from '../../scripts/lib/fractional-core';
 import type { MultisigComparisonProof } from '../../scripts/lib/multisig-core';
+import type { PaymentCaseProof } from '../../scripts/lib/payment-case-core';
 import {
   extractContractErrorCode,
   type HorizonAccountLike,
@@ -21,6 +25,11 @@ import {
   type TestnetProof,
 } from '../../scripts/lib/verify-core';
 
+/** Kofi's case in the comic: one payment sent twice, recovered once. */
+export const payment = paymentJson as PaymentCaseProof;
+/** A separate case with 60 of its 100 already recovered. */
+export const partialCase = fractionalJson as FractionalCorrectionProof;
+/** The earlier BONUSD run, kept for its boundary refusals. */
 export const deployment = deploymentJson as TestnetDeployment;
 export const proof = proofJson as TestnetProof;
 export const multisigComparison = multisigComparisonJson as MultisigComparisonProof;
@@ -59,7 +68,7 @@ async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
 }
 
 export function horizonAccount(accountId: string): Promise<HorizonAccountLike> {
-  return fetchJson(`${deployment.horizonUrl}/accounts/${accountId}`) as Promise<HorizonAccountLike>;
+  return fetchJson(`${payment.horizonUrl}/accounts/${accountId}`) as Promise<HorizonAccountLike>;
 }
 
 export interface HorizonTx {
@@ -71,7 +80,7 @@ export interface HorizonTx {
 }
 
 export function horizonTransaction(hash: string): Promise<HorizonTx> {
-  return fetchJson(`${deployment.horizonUrl}/transactions/${hash}`) as Promise<HorizonTx>;
+  return fetchJson(`${payment.horizonUrl}/transactions/${hash}`) as Promise<HorizonTx>;
 }
 
 interface RawSimulation {
@@ -101,7 +110,7 @@ async function simulate(sourcePublicKey: string, operation: xdr.Operation): Prom
     .build();
 
   const started = performance.now();
-  const body = (await fetchJson(deployment.rpcUrl, {
+  const body = (await fetchJson(payment.rpcUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -127,12 +136,11 @@ async function simulate(sourcePublicKey: string, operation: xdr.Operation): Prom
   return { ok: true, latestLedger, latencyMs, retval: xdr.ScVal.fromXDR(first.xdr, 'base64') };
 }
 
-const sac = new Contract(deployment.sacContractId);
-const clawcap = new Contract(deployment.clawcapContractId);
-const caseIdScVal = (): xdr.ScVal => xdr.ScVal.scvBytes(hexToBytes(proof.caseIdHex));
+type CaseRecord = Pick<PaymentCaseProof, 'clawcapContractId' | 'caseIdHex' | 'executorAPublicKey'>;
+const caseIdScVal = (caseIdHex: string): xdr.ScVal => xdr.ScVal.scvBytes(hexToBytes(caseIdHex));
 
 export async function readSacAdmin(): Promise<{ admin: string; sim: Simulation }> {
-  const sim = await simulate(deployment.holderPublicKey, sac.call('admin'));
+  const sim = await simulate(payment.holderPublicKey, new Contract(payment.sacContractId).call('admin'));
   if (!sim.ok) {
     throw new Error(`sac.admin() simulation failed: ${sim.error}`);
   }
@@ -148,7 +156,8 @@ export interface LiveCase {
 }
 
 export async function readCase(): Promise<LiveCase> {
-  const sim = await simulate(deployment.holderPublicKey, clawcap.call('get_case', caseIdScVal()));
+  const call = new Contract(payment.clawcapContractId).call('get_case', caseIdScVal(payment.caseIdHex));
+  const sim = await simulate(payment.holderPublicKey, call);
   if (!sim.ok) {
     const name = sim.code === null ? sim.error : `#${sim.code} ${CONTRACT_ERRORS[sim.code] ?? ''}`;
     throw new Error(`get_case failed: ${name}`);
@@ -164,10 +173,14 @@ export async function readCase(): Promise<LiveCase> {
 }
 
 /** Simulates `execute_clawback(case_id, amount)` as executor A. Never submitted. */
-export function simulateClawback(amountStroops: bigint): Promise<Simulation> {
+export function simulateClawback(amountStroops: bigint, record: CaseRecord = payment): Promise<Simulation> {
   return simulate(
-    deployment.executorAPublicKey,
-    clawcap.call('execute_clawback', caseIdScVal(), nativeToScVal(amountStroops, { type: 'i128' })),
+    record.executorAPublicKey,
+    new Contract(record.clawcapContractId).call(
+      'execute_clawback',
+      caseIdScVal(record.caseIdHex),
+      nativeToScVal(amountStroops, { type: 'i128' }),
+    ),
   );
 }
 

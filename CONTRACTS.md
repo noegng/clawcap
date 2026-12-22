@@ -69,7 +69,7 @@ pub struct Case {
 5. `get_case(env: Env, case_id: BytesN<32>) -> Result<Case, ClawCapError>`
 
 ### Build & Reproducible Wasm
-- **Prerequisites:** `stellar-cli` 30+ (tested with `30.1.0`), Rust stable, and target `wasm32v1-none` (`rustup target add wasm32v1-none`). `soroban-sdk` 30.1.0 requires `stellar contract build` rather than raw `cargo build --target wasm32v1-none --release`.
+- **Prerequisites:** `stellar-cli` 30+ (tested with `30.1.0`), Rust `1.99.1`, and target `wasm32v1-none` (`rustup target add wasm32v1-none`). `soroban-sdk` 30.1.0 requires `stellar contract build` rather than raw `cargo build --target wasm32v1-none --release`.
 - **Reproducible build:** the Wasm built from this repo (`target/wasm32v1-none/release/clawcap.wasm`, 8,073 bytes) has SHA-256 `8a7515760b44d4a746e46c9c22f0da6bdbb9ff5e1f19d0a683c77d0330a2b19e`, identical to the deployed contract (`CA5M4QKCG4PETEIHOQKBITO7DPGCEHAUQZ3FVIXRYTZ3EMW3D657HJCH`).
 - **Verify:**
   ```bash

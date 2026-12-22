@@ -106,9 +106,9 @@ describe('keyboard, stamps, replay, audio, and proof consistency guards', () => 
   it('distinguishes live simulation from recorded receipt for Take 100 again without mentioning 101', () => {
     const rows = buildRepeatAttackWitness({
       outcome: 'blocked',
-      assetCode: 'BONUSD',
+      assetCode: 'PAYUSD',
       simSummary: 'Error(Contract, #11) ExceedsCaseCap · ledger 6370000 · 80 ms',
-      accept100TxHash: 'b'.repeat(64),
+      refusedTxHash: 'b'.repeat(64),
     });
     expect(rows).toHaveLength(2);
     expect(rows[0]!.tone).toBe('good');

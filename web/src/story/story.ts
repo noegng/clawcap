@@ -10,12 +10,12 @@ import {
   type StoryWitnessFact,
 } from '../multisig-view';
 import {
-  deployment,
   explorer,
   horizonAccount,
   horizonTransaction,
   multisigComparison,
   NetworkError,
+  payment,
   proof,
   simulateClawback,
 } from '../stellar';
@@ -52,8 +52,8 @@ const ATTACK_STROOPS: Record<StoryAttackKind, bigint> = {
 
 /** Fallback shown when the RPC cannot answer. Never a fake success. */
 const RECORDED_FALLBACK: Record<StoryAttackKind, string> = {
-  replay: 'No live simulation answer for the second 100. Inspect the recorded first recovery in Proof.',
-  drain: `At setup, the full 500 withdrawal failed with ${proof.reject101Error}.`,
+  replay: 'No live simulation answer for the second 100. The recorded refusal is in Proof.',
+  drain: `A signed request for all 500 failed on testnet with Error(Contract, #${payment.wholeBalance.errorCode}).`,
 };
 
 const short = (value: string): string => `${value.slice(0, 6)}…${value.slice(-4)}`;
@@ -81,10 +81,10 @@ async function recordedTxStamp(hash: string, base: Omit<Stamp, 'meta' | 'href'>)
 }
 
 async function issuerStamp(): Promise<Stamp> {
-  const href = explorer.account(deployment.issuerPublicKey);
-  const bypass = `Classic ClawbackOp → ${proof.rejectClassicBypassError} (recorded at setup)`;
+  const href = explorer.account(payment.issuerPublicKey);
+  const bypass = `Classic ClawbackOp → ${proof.rejectClassicBypassError} (recorded on the earlier BONUSD run)`;
   try {
-    const lock = checkIssuerLocked(await horizonAccount(deployment.issuerPublicKey));
+    const lock = checkIssuerLocked(await horizonAccount(payment.issuerPublicKey));
     if (!lock.locked) {
       return { tone: 'bad', kicker: 'Live · Horizon', title: 'Issuer not locked', detail: lock.reason ?? 'Unexpected issuer state', href };
     }
@@ -101,7 +101,7 @@ async function issuerStamp(): Promise<Stamp> {
       tone: 'warn',
       kicker: 'Network unavailable',
       title: 'Locked at setup',
-      detail: `master_weight = ${proof.issuerMasterWeight} · ${proof.issuerSignersCount} signers (recorded)`,
+      detail: 'master_weight = 0 · 0 signers (recorded)',
       meta: `${bypass} · live read failed: ${errorText(err)}`,
       href,
     };
@@ -115,7 +115,7 @@ const LIVE_STAMPS: Partial<Record<number, { pending: Stamp; load: () => Promise<
       tone: 'bad' as const,
       kicker: 'Recorded receipt · without ClawCap',
       title: 'Second 100 taken',
-      detail: `Two approved withdrawals of 100 (500 → 400 → 300) · tx ${short(hash)}`,
+      detail: `Two approved withdrawals of 100 MSIGUSD, a separate comparison token (500 → 400 → 300) · tx ${short(hash)}`,
       cta: 'Recorded receipt ↗',
     };
     return {
@@ -126,14 +126,14 @@ const LIVE_STAMPS: Partial<Record<number, { pending: Stamp; load: () => Promise<
   [RECOVERY_SCENE]: (() => {
     const base = {
       tone: 'good' as const,
-      kicker: 'Recorded receipt · BONUSD',
+      kicker: 'Recorded receipt · PAYUSD',
       title: '100 recovered once',
-      detail: `ClawCap case #42 · 2 of 2 (500 → 400 BONUSD) · tx ${short(proof.accept100TxHash)}`,
+      detail: `ClawCap case · 2 of 2 (500 → 400 PAYUSD) · tx ${short(payment.recovery.txHash)}`,
       cta: 'Recorded receipt ↗',
     };
     return {
-      pending: { ...base, meta: 'Checking Horizon…', href: explorer.tx(proof.accept100TxHash) },
-      load: () => recordedTxStamp(proof.accept100TxHash, base),
+      pending: { ...base, meta: 'Checking Horizon…', href: explorer.tx(payment.recovery.txHash) },
+      load: () => recordedTxStamp(payment.recovery.txHash, base),
     };
   })(),
   5: {
@@ -142,14 +142,14 @@ const LIVE_STAMPS: Partial<Record<number, { pending: Stamp; load: () => Promise<
       kicker: 'Live · Horizon',
       title: 'Reading the issuer…',
       detail: 'Checking master weight and signers',
-      href: explorer.account(deployment.issuerPublicKey),
+      href: explorer.account(payment.issuerPublicKey),
     },
     load: issuerStamp,
   },
 };
 
 function attackStamp(kind: StoryAttackKind, result: Awaited<ReturnType<typeof simulateClawback>> | Error): { stamp: Stamp; outcome: Outcome } {
-  const href = explorer.contract(deployment.clawcapContractId);
+  const href = explorer.contract(payment.clawcapContractId);
   if (result instanceof Error) {
     return {
       outcome: 'network',
@@ -187,15 +187,15 @@ function attackStamp(kind: StoryAttackKind, result: Awaited<ReturnType<typeof si
       : 'Exceeds this correction case’s 100 limit — Kofi keeps 400.'
     : describeRejection(result);
   return {
-    outcome: 'blocked',
+    outcome: expected ? 'blocked' : 'inconclusive',
     stamp: {
       tone: expected ? 'good' : 'warn',
       kicker: 'Live simulation',
-      title: expected ? 'Blocked' : 'Refused',
+      title: expected ? 'Blocked' : 'Not a cap refusal',
       summary: plainReason,
       detail: describeRejection(result),
       meta: expected ? meta : `${meta} · expected #11`,
-      href: kind === 'replay' ? '#proof' : explorer.tx(proof.failedTransactions.drain),
+      href: kind === 'replay' ? '#proof' : explorer.tx(payment.wholeBalance.failedTxHash),
       cta: kind === 'replay' ? 'Open the proof →' : 'Recorded 500 refusal ↗',
     },
   };
@@ -409,8 +409,8 @@ export function mountStory(onCue: (cue: Cue) => void = () => {}): Story {
       scene === 2
         ? repeat.receipts.map(({ hash, balance }, idx): StoryWitnessFact => ({
             tone: idx ? 'bad' : 'neutral',
-            badge: 'Recorded receipt',
-            detail: `Withdrawal ${idx + 1} (2 approvals) · 100 taken · ${balance} left`,
+            badge: 'Comparison token',
+            detail: `Withdrawal ${idx + 1} (2 approvals) · 100 MSIGUSD taken · ${balance} left`,
             link: { href: explorer.tx(hash), label: 'Receipt ↗' },
           }))
         : null,
@@ -473,7 +473,7 @@ export function mountStory(onCue: (cue: Cue) => void = () => {}): Story {
         kicker: 'Live simulation',
         title: 'Asking testnet…',
         detail: 'Simulating execute_clawback on the deployed contract (nothing signed)',
-        href: explorer.contract(deployment.clawcapContractId),
+        href: explorer.contract(payment.clawcapContractId),
         cta: 'Contract ↗',
       },
       `attack-${seq}`,
@@ -511,13 +511,13 @@ export function mountStory(onCue: (cue: Cue) => void = () => {}): Story {
       kind === 'replay'
         ? buildRepeatAttackWitness({
             outcome,
-            assetCode: deployment.assetCode,
+            assetCode: payment.assetCode,
             simSummary,
-            accept100TxHash: proof.accept100TxHash,
+            refusedTxHash: payment.secondRecovery.failedTxHash,
           })
         : buildStoryWitnessFacts(kind, multisigComparison, {
-            assetCode: deployment.assetCode,
-            failedTxHash: proof.failedTransactions.drain,
+            assetCode: payment.assetCode,
+            failedTxHash: payment.wholeBalance.failedTxHash,
             simSummary,
           }),
     );

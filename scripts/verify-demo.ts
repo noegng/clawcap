@@ -17,7 +17,6 @@ import {
   assertNoSecretLeaks,
   CASE_ALREADY_EXISTS_ERROR_CODE,
   decimalToStroops,
-  EXCEEDS_CASE_CAP_ERROR_CODE,
   getAssetBalanceStroops,
   type TestnetDeployment,
   type TestnetProof,
@@ -117,12 +116,10 @@ async function main(): Promise<void> {
       return [typo, drain, replay].join(' ');
     }],
     ['Case #42: the live contract still refuses 101, another 100 and 1 more (simulation)', async () => {
-      await Promise.all(
-        ['101', '100', '1'].map((amount) =>
-          kofi.assertClawbackRefusedNow(proof.caseIdHex, units(amount), EXCEEDS_CASE_CAP_ERROR_CODE),
-        ),
+      const refusals = await Promise.all(
+        ['101', '100', '1'].map((amount) => kofi.assertClawbackRefusedNow(proof.caseIdHex, units(amount))),
       );
-      return 'Error(Contract, #11) [ExceedsCaseCap]';
+      return refusals[0]!;
     }],
     ['One duplicate payment: recovered once, then the same request and a second ticket refused on the ledger', async () => {
       const { caseIdHex } = normalizePaymentReference({
@@ -144,10 +141,15 @@ async function main(): Promise<void> {
           }),
         ),
         duplicate.assertOpenCase(payment.openCase.txHash, { ...opened, successful: true }),
+        duplicate.assertClawback(payment.wholeBalance.failedTxHash, {
+          caseIdHex,
+          amount: BigInt(payment.wholeBalance.amountStroops),
+          successful: false,
+        }),
         duplicate.assertClawback(payment.recovery.txHash, { caseIdHex, amount, successful: true }),
         duplicate.assertClawback(payment.secondRecovery.failedTxHash, { caseIdHex, amount, successful: false }),
         duplicate.assertOpenCase(payment.secondTicket.failedTxHash, { ...opened, successful: false }),
-        duplicate.assertClawbackRefusedNow(caseIdHex, amount, EXCEEDS_CASE_CAP_ERROR_CODE),
+        duplicate.assertClawbackRefusedNow(caseIdHex, amount),
         duplicate.assertOpenCaseRefusedNow(opened, CASE_ALREADY_EXISTS_ERROR_CODE),
       ]);
       assertBalance(await duplicate.holderBalance(), BigInt(payment.balanceAfterStroops));
@@ -167,7 +169,7 @@ async function main(): Promise<void> {
           successful: true,
         }),
         split.assertClawback(second.failedTxHash, { caseIdHex, amount: secondAmount, successful: false }),
-        split.assertClawbackRefusedNow(caseIdHex, secondAmount, EXCEEDS_CASE_CAP_ERROR_CODE),
+        split.assertClawbackRefusedNow(caseIdHex, secondAmount),
       ]);
       assertBalance(await split.holderBalance(), BigInt(firstClawback.balanceAfterStroops));
       return `500 → 440 ${fractional.assetCode}`;

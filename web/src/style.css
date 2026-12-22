@@ -692,3 +692,34 @@ tbody th {
     transition: none;
   }
 }
+.sim-partial {
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  margin-top: 0.75rem;
+}
+.sim-partial p {
+  margin: 0;
+}
+@media (max-width: 480px) {
+  .sim-partial {
+    grid-template-columns: 1fr 1fr;
+  }
+  .journal thead {
+    display: none;
+  }
+  .journal tr,
+  .journal td {
+    display: block;
+  }
+  .journal tr {
+    border-bottom: 1px solid var(--rule);
+    padding: 0.5rem 0;
+  }
+  .journal td {
+    border: 0;
+    padding: 0.125rem 0;
+  }
+  .sim-partial p {
+    grid-column: 1 / -1;
+  }
+}
