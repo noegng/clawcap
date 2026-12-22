@@ -183,8 +183,8 @@ function attackStamp(kind: StoryAttackKind, result: Awaited<ReturnType<typeof si
   const expected = result.code === EXCEEDS_CASE_CAP_ERROR_CODE;
   const plainReason = expected
     ? kind === 'replay'
-      ? 'This correction case is spent — Kofi keeps 400.'
-      : 'Exceeds this correction case’s 100 limit — Kofi keeps 400.'
+      ? 'This case can take no more: Kofi still has 400. Another would need Support and both approvers.'
+      : 'More than this case’s limit of 100: Kofi still has 400. Another case would need Support and both approvers.'
     : describeRejection(result);
   return {
     outcome: expected ? 'blocked' : 'inconclusive',

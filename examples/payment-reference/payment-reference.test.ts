@@ -525,6 +525,25 @@ describe('PaymentCaseRegistry — duplicate detection & valid multi-operation di
 });
 
 describe('Executor pre-sign boundary against a client-bypassing operator', () => {
+  const opened = (caseIdHex: string) => ({ caseIdHex, target: KOFI_HOLDER, capStroops: HUNDRED_BONUSD });
+  const request = {
+    reference: { networkPassphrase: TESTNET_PASSPHRASE, txHash: PUBLIC_BONUSD_PAYMENT_TX_HASH, operationIndex: 0 },
+    assetCode: BONUSD_ASSET.code,
+    assetIssuer: BONUSD_ASSET.issuer,
+    target: KOFI_HOLDER,
+    capStroops: HUNDRED_BONUSD,
+  };
+
+  it.each([
+    ['another account', { target: BONUSD_ASSET.issuer }, 'TARGET_MISMATCH'],
+    ['a higher cap', { capStroops: HUNDRED_BONUSD + 1n }, 'CAP_TOO_HIGH'],
+  ])('refuses signing when the right case ID was opened for %s', async (_label, change, code) => {
+    const { caseIdHex } = normalizePaymentReference(request.reference);
+    const registry = new PaymentCaseRegistry(createFixtureLookup());
+    const decision = await registry.verifyBeforeExecutorSign({ ...opened(caseIdHex), ...change }, request);
+    expect(decision).toMatchObject({ approved: false, code });
+  });
+
   it('approves signing when on-chain case_id matches the verified payment preimage', async () => {
     const registry = new PaymentCaseRegistry(createFixtureLookup());
     const canonical = normalizePaymentReference({
@@ -533,7 +552,7 @@ describe('Executor pre-sign boundary against a client-bypassing operator', () =>
       operationIndex: 0,
     });
 
-    const decision = await registry.verifyBeforeExecutorSign(canonical.caseIdHex, {
+    const decision = await registry.verifyBeforeExecutorSign(opened(canonical.caseIdHex), {
       reference: {
         networkPassphrase: TESTNET_PASSPHRASE,
         txHash: PUBLIC_BONUSD_PAYMENT_TX_HASH,
@@ -555,7 +574,7 @@ describe('Executor pre-sign boundary against a client-bypassing operator', () =>
       .update('rogue-operator-bypass-dossier-2')
       .digest('hex');
 
-    const decision = await registry.verifyBeforeExecutorSign(rogueOnChainCaseId, {
+    const decision = await registry.verifyBeforeExecutorSign(opened(rogueOnChainCaseId), {
       reference: {
         networkPassphrase: TESTNET_PASSPHRASE,
         txHash: PUBLIC_BONUSD_PAYMENT_TX_HASH,
@@ -583,7 +602,7 @@ describe('Executor pre-sign boundary against a client-bypassing operator', () =>
       operationIndex: 0,
     });
 
-    const decision = await registry.verifyBeforeExecutorSign(canonical.caseIdHex, {
+    const decision = await registry.verifyBeforeExecutorSign(opened(canonical.caseIdHex), {
       reference: {
         networkPassphrase: TESTNET_PASSPHRASE,
         txHash: missingTx,

@@ -23,7 +23,7 @@
       <h1 class="visually-hidden">ClawCap — Kofi was paid 100 by mistake. Take it back without touching what he earned.</h1>
       <div class="comic" id="comic">
         <header class="story-bar">
-          <p class="story-brand">ClawCap <span>· Paid 100 extra by mistake. Can two corrections cost Kofi what he earned?</span></p>
+          <p class="story-brand">ClawCap <span>· Paid 100 by mistake. ClawCap caps what one case can take back, so repeating it can’t reach the pay Kofi earned.</span></p>
           <div class="story-actions">
             <button type="button" class="story-sound" id="sound" aria-pressed="true" aria-label="Music and sound effects" title="Music and sound effects">♪ On</button>
             <a class="story-skip" href="#proof">Skip to proof →</a>
@@ -187,7 +187,7 @@
 
     <section class="limits" aria-labelledby="limits-title">
       <h2 id="limits-title">What the limit covers</h2>
-      <p>New cases for Kofi share a limit of 200 over roughly a day. The payroll app checks for duplicate reports: <a href="https://github.com/noegng/clawcap/tree/main/examples/payment-reference">see how</a>.</p>
+      <p>New cases for Kofi share a limit of 200 over roughly a day. Our example client checks for duplicate reports: <a href="https://github.com/noegng/clawcap/tree/main/examples/payment-reference">see how</a>.</p>
       <p><strong>That limit covers openings, not withdrawals.</strong> Support can open new cases up to 200 in total caps per 17,280 ledgers. Both officers can execute them, and open cases remain executable until expiry.</p>
       <p><strong>Handle a shortfall.</strong> Add a repayment request if Kofi has spent the extra tokens. Clawback only burns tokens still in his account.</p>
       <p><strong>A second case can take more.</strong> The limit is per case. In this demo the case ID comes from the payment, so the contract refuses a second ticket for it. It cannot detect a case opened under an unrelated ID. Both approvers must check that before signing.</p>

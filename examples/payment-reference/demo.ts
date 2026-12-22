@@ -139,7 +139,9 @@ async function runCoreChecks(lookup: PaymentLookup, sourceLabel: string): Promis
   });
   const rogueCaseId = crypto.createHash('sha256').update('bypass-arbitrary-case-2').digest('hex');
 
-  const validSign = await registry.verifyBeforeExecutorSign(canonical.caseIdHex, {
+  // In production, read these three values from the live contract with get_case.
+  const openedCase = { caseIdHex: canonical.caseIdHex, target: BONUSD_TARGET.target, capStroops: HUNDRED_BONUSD };
+  const validSign = await registry.verifyBeforeExecutorSign(openedCase, {
     reference: {
       networkPassphrase: TESTNET_PASSPHRASE,
       txHash: PUBLIC_BONUSD_PAYMENT_TX_HASH,
@@ -154,7 +156,7 @@ async function runCoreChecks(lookup: PaymentLookup, sourceLabel: string): Promis
     `approved caseId=${canonical.caseIdHex.slice(0, 16)}...`,
   );
 
-  const rogueSign = await registry.verifyBeforeExecutorSign(rogueCaseId, {
+  const rogueSign = await registry.verifyBeforeExecutorSign({ ...openedCase, caseIdHex: rogueCaseId }, {
     reference: {
       networkPassphrase: TESTNET_PASSPHRASE,
       txHash: PUBLIC_BONUSD_PAYMENT_TX_HASH,

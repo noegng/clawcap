@@ -14,6 +14,7 @@ import {
   xdr,
 } from '@stellar/stellar-sdk';
 import {
+  CASE_ALREADY_EXISTS_ERROR_CODE,
   CASE_EXPIRED_ERROR_CODE,
   checkIssuerLocked,
   EXCEEDS_CASE_CAP_ERROR_CODE,
@@ -24,9 +25,13 @@ import {
   type HorizonAccountLike,
   type HorizonOperationLike,
 } from './verify-core.js';
+import { hasValidAuthorization, isContractRefusal } from './receipt-xdr.js';
 
 /** SHA-256 of the Wasm built from this repository, as printed by `stellar contract build`. */
 export const CLAWCAP_WASM_SHA256 = '8a7515760b44d4a746e46c9c22f0da6bdbb9ff5e1f19d0a683c77d0330a2b19e';
+
+/** The public RPC answers "preflight queue full; retry later" with this code when it is busy. */
+const RPC_QUEUE_FULL = -32004;
 
 /** Public addresses and limits every ClawCap deployment record provides. */
 export interface DeployedClawCap {
@@ -75,7 +80,7 @@ export class DeploymentReader {
     this.clawcap = new Contract(deployed.clawcapContractId);
   }
 
-  private simulate(source: string, operation: xdr.Operation): Promise<rpc.Api.SimulateTransactionResponse> {
+  private async simulate(source: string, operation: xdr.Operation): Promise<rpc.Api.SimulateTransactionResponse> {
     const tx = new TransactionBuilder(new Account(source, '0'), {
       fee: BASE_FEE,
       networkPassphrase: Networks.TESTNET,
@@ -83,7 +88,15 @@ export class DeploymentReader {
       .addOperation(operation)
       .setTimeout(30)
       .build();
-    return this.rpcServer.simulateTransaction(tx);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.rpcServer.simulateTransaction(tx);
+      } catch (err) {
+        const busy = (err as { code?: number } | null)?.code === RPC_QUEUE_FULL;
+        if (!busy || attempt === 4) throw err;
+        await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
+      }
+    }
   }
 
   private async read(contract: Contract, method: string, ...args: xdr.ScVal[]): Promise<unknown> {
@@ -106,6 +119,18 @@ export class DeploymentReader {
   async operations(hash: string): Promise<HorizonOperationLike[]> {
     const page = await this.horizon.operations().forTransaction(hash).call();
     return page.records as unknown as HorizonOperationLike[];
+  }
+
+  /**
+   * A refused call must have been stopped by the contract itself (not by a missing resource or fee), and a call that
+   * needs two officers must carry a valid signature from the second one.
+   */
+  private async assertEnvelope(hash: string, successful: boolean, coSigner?: string): Promise<void> {
+    const tx = await this.horizon.transactions().transaction(hash).call();
+    if (!successful && !isContractRefusal(tx.result_xdr)) throw new Error(`${hash}: not refused by the contract`);
+    if (coSigner && !hasValidAuthorization(tx.envelope_xdr, coSigner, Networks.TESTNET)) {
+      throw new Error(`${hash}: no valid signature from ${coSigner}`);
+    }
   }
 
   async signatureCount(hash: string): Promise<number> {
@@ -156,7 +181,11 @@ export class DeploymentReader {
       xdr.ScVal.scvSymbol(method),
       ...args,
     ].map((value) => value.toXDR('base64'));
-    const problem = findInvocationProblem(await this.operations(hash), { ...expected, call });
+    const [operations] = await Promise.all([
+      this.operations(hash),
+      this.assertEnvelope(hash, expected.successful, method === 'execute_clawback' ? this.deployed.executorBPublicKey : undefined),
+    ]);
+    const problem = findInvocationProblem(operations, { ...expected, call });
     if (problem) throw new Error(`${method} ${hash}: ${problem}`);
   }
 
@@ -178,7 +207,7 @@ export class DeploymentReader {
 
   /** A failed `open_case` on this contract signed by `source`, for this holder, whatever its case ID. */
   async assertOpenCaseRefusedFrom(hash: string, source: string): Promise<void> {
-    const [op, ...rest] = await this.operations(hash);
+    const [[op, ...rest]] = await Promise.all([this.operations(hash), this.assertEnvelope(hash, false)]);
     const call = (op?.parameters ?? []).map((parameter) => parameter.value);
     const expected = [
       new Address(this.deployed.clawcapContractId).toScVal(),
@@ -227,9 +256,11 @@ export class DeploymentReader {
     return expired ? 'Error(Contract, #8) [CaseExpired]' : 'Error(Contract, #11) [ExceedsCaseCap]';
   }
 
-  assertOpenCaseRefusedNow(openCase: OpenCase, errorCode: number): Promise<void> {
-    const operation = this.clawcap.call('open_case', ...this.openCaseArgs(openCase));
-    return this.assertRefusedNow(this.deployed.openerPublicKey, operation, errorCode);
+  /** Asks again for a case ID already in use. The expiry is moved ahead: the contract checks it before the ID. */
+  async assertCaseIdRefusedNow(openCase: OpenCase): Promise<void> {
+    const { sequence } = await this.rpcServer.getLatestLedger();
+    const operation = this.clawcap.call('open_case', ...this.openCaseArgs({ ...openCase, expiryLedger: sequence + 17_280 }));
+    return this.assertRefusedNow(this.deployed.openerPublicKey, operation, CASE_ALREADY_EXISTS_ERROR_CODE);
   }
 
   private async assertRefusedNow(source: string, operation: xdr.Operation, errorCode: number): Promise<void> {
@@ -243,6 +274,12 @@ export class DeploymentReader {
 
 export type Check = readonly [name: string, run: () => Promise<string>];
 
+/** The RPC client rejects with plain objects, for example `{ code, message }`. */
+function describeReason(reason: unknown): string {
+  if (reason instanceof Error) return reason.message;
+  return typeof reason === 'string' ? reason : JSON.stringify(reason);
+}
+
 /** Runs the checks together, prints them in order and exits with 1 if any fails. */
 export async function runAndReport(title: string, checks: readonly Check[]): Promise<void> {
   const outcomes = await Promise.allSettled(checks.map(([, run]) => run()));
@@ -251,7 +288,7 @@ export async function runAndReport(title: string, checks: readonly Check[]): Pro
     const passed = outcome.status === 'fulfilled';
     const reason: unknown = passed ? outcome.value : outcome.reason;
     console.log(`[${passed ? 'PASS' : 'FAIL'}] ${checks[i]![0]}`);
-    console.log(`       ${reason instanceof Error ? reason.message : String(reason)}`);
+    console.log(`       ${describeReason(reason)}`);
   });
   const failed = outcomes.filter((outcome) => outcome.status === 'rejected').length;
   console.log(`\nSummary: ${checks.length - failed}/${checks.length} checks passed.\n`);

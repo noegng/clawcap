@@ -20,6 +20,7 @@ describe('recorded duplicate payment', () => {
     ['a final balance that does not add up', { balanceAfterStroops: '3000000000' }],
     ['a reused receipt', { secondTicket: { ...proof.secondTicket, failedTxHash: proof.recovery.txHash } }],
     ['a second request for a different amount', { secondRecovery: { ...proof.secondRecovery, amountStroops: '1' } }],
+    ['another refusal reason than the contract gives', { secondRecovery: { ...proof.secondRecovery, errorCode: 8 as 11 } }],
     ['a recovery of an earned payment', { payments: [...proof.payments].reverse() }],
   ])('rejects %s', (_label, change) => {
     expect(findPaymentCaseProblem({ ...proof, ...change }, derived)).not.toBeNull();

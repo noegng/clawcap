@@ -1,4 +1,4 @@
-import { findSecretLeaks } from './verify-core.js';
+import { CASE_ALREADY_EXISTS_ERROR_CODE, EXCEEDS_CASE_CAP_ERROR_CODE, findSecretLeaks } from './verify-core.js';
 
 /** Public record of one mistaken payment, reported twice, recovered once. Amounts are in stroops. */
 export interface PaymentCaseProof {
@@ -52,6 +52,14 @@ export function findPaymentCaseProblem(p: PaymentCaseProof, derivedCaseIdHex: st
   }
   if (p.payments.at(-1)?.txHash !== p.duplicatePayment.txHash) return 'the last payment must be the duplicate';
   if (p.caseIdHex !== derivedCaseIdHex) return 'case ID is not derived from the duplicate payment';
+
+  if (
+    p.wholeBalance.errorCode !== EXCEEDS_CASE_CAP_ERROR_CODE ||
+    p.secondRecovery.errorCode !== EXCEEDS_CASE_CAP_ERROR_CODE ||
+    p.secondTicket.errorCode !== CASE_ALREADY_EXISTS_ERROR_CODE
+  ) {
+    return 'a recorded refusal reason is not the one the contract gives';
+  }
 
   const paid = p.payments.reduce((sum, payment) => sum + BigInt(payment.amountStroops), 0n);
   if (BigInt(p.wholeBalance.amountStroops) !== paid) return 'the whole-balance request must equal what was paid';

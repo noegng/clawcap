@@ -15,8 +15,8 @@ import { findPaymentCaseProblem, type PaymentCaseProof } from './lib/payment-cas
 import { DeploymentReader, runAndReport, type Check } from './lib/testnet-read.js';
 import {
   assertNoSecretLeaks,
-  CASE_ALREADY_EXISTS_ERROR_CODE,
   decimalToStroops,
+  EXCEEDS_CASE_CAP_ERROR_CODE,
   getAssetBalanceStroops,
   type TestnetDeployment,
   type TestnetProof,
@@ -113,6 +113,10 @@ async function main(): Promise<void> {
         kofi.assertClawback(drain, { ...refused, amount: units('500') }),
         kofi.assertClawback(replay, { ...refused, amount: units('1') }),
       ]);
+      const recorded = [proof.reject101Error, proof.rejectReplay1Error];
+      if (recorded.some((error) => error !== `Error(Contract, #${EXCEEDS_CASE_CAP_ERROR_CODE})`)) {
+        throw new Error(`unexpected recorded reasons ${recorded.join(', ')}`);
+      }
       return [typo, drain, replay].join(' ');
     }],
     ['Case #42: an officer could not open a case', async () => {
@@ -156,7 +160,7 @@ async function main(): Promise<void> {
         duplicate.assertClawback(payment.secondRecovery.failedTxHash, { caseIdHex, amount, successful: false }),
         duplicate.assertOpenCase(payment.secondTicket.failedTxHash, { ...opened, successful: false }),
         duplicate.assertClawbackRefusedNow(caseIdHex, amount),
-        duplicate.assertOpenCaseRefusedNow(opened, CASE_ALREADY_EXISTS_ERROR_CODE),
+        duplicate.assertCaseIdRefusedNow(opened),
       ]);
       assertBalance(await duplicate.holderBalance(), BigInt(payment.balanceAfterStroops));
       return `300 + 100 + 100 paid, 100 recovered, 400 left ${payment.assetCode}`;

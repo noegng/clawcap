@@ -6,7 +6,7 @@ Kofi earned 400 delivering orders. Payroll sent him 100 extra by mistake. Two pe
 
 **[Play Kofi’s story →](https://noegng.github.io/clawcap/)** · No wallet required
 
-![Stellar blocks a second correction in the live simulation. Kofi keeps 400.](docs/comic-your-turn.png)
+![Stellar blocks a second correction in the live simulation. Kofi still has 400.](docs/comic-your-turn.png)
 
 ---
 
@@ -25,7 +25,9 @@ In the comic, **Take 100 again** asks the live contract the same question withou
 
 ## Who it’s for
 
-Payroll platforms and token issuers on Stellar can use ClawCap when two signatures alone cannot prevent a repeated correction. The issuer must control the asset, enable clawback and accept a fixed supply: once setup is finished, this prototype has no mint, freeze or cancel function.
+ClawCap is a reference recovery module for issuers of clawback-enabled tokens on Stellar, for the case where two signatures alone cannot prevent a repeated correction. It is not a full payroll token: once setup is finished, this prototype has no mint, freeze or cancel function, so supply is fixed. A production version would add minting with its own limit.
+
+The issuer must control the asset and enable clawback before holders open their trustlines, because older trustlines are not covered. Circle’s USDC on Stellar has clawback turned off, so ClawCap cannot apply to it.
 
 A contract that administers a Stellar asset is an established pattern. [OpenZeppelin’s example](https://github.com/OpenZeppelin/stellar-contracts/blob/main/examples/sac-admin-generic/src/contract.rs) already limits how much each operator can mint, but its clawback branch checks only who is calling, not the amount. Its [spending policies](https://docs.openzeppelin.com/stellar-contracts/accounts/policies) limit what an account spends. ClawCap adds the missing record: how much has already been recovered for one particular mistake.
 
@@ -60,7 +62,7 @@ pnpm install --frozen-lockfile
 pnpm verify
 ```
 
-The [verifier](scripts/verify-demo.ts) decodes each receipt (contract, function, arguments, sender, balance change) and compares the deployed Wasm, roles and limits with this repository. It then asks the live contracts for refused amounts again.
+The [verifier](scripts/verify-demo.ts) decodes each receipt (contract, function, arguments, sender, second officer’s signature, balance change) and compares the deployed Wasm, roles and limits with this repository. For a refused receipt, the ledger shows that the contract stopped the call but not its error code. The verifier therefore asks the live contracts for the refused amounts again and checks the code.
 
 | Task | Command |
 |---|---|
@@ -133,9 +135,10 @@ On a case capped at 100, [a first recovery of 60 succeeded](https://stellar.expe
 
 ## Design choices and next steps
 
-- **A second case can take more:** the cap is per case. If Support opens a case under an unrelated ID and both officers sign it, another 100 can go. [The client example](examples/payment-reference/) lets each officer recompute the ID from the payment before signing.
+- **A second case can take more:** the cap is per case. If Support opens a case under an unrelated ID and both officers sign it, another 100 can go. [The client example](examples/payment-reference/) lets each officer check the case ID, account and cap against the payment before signing.
 - **Setup is one-way:** the supply is fixed, accounts cannot be frozen, and burned tokens cannot be replaced. An issuer that needs those controls needs a contract that also exposes them.
 - **No cancellation:** an open case stays executable until it expires, and cases opened in different windows add up. A maximum expiry and a `close_case` function are the next contract changes.
+- **A mistyped case uses up its ID:** if Support opens a case with too low a cap, or lets it expire, that payment’s ID cannot be reused. Recovering the rest needs a case under another ID, which the officers’ check refuses, so they must agree on it separately. Fixing this needs a contract change.
 - **Already-spent funds:** Clawback can only burn tokens still in the holder’s account; any shortfall requires an off-chain repayment flow.
 - **Separate deploy and `init`:** `init` is called after deployment rather than in a Soroban `__constructor`. Deployers must verify `get_config()` matches the expected roles and bounds before calling `sac.set_admin(clawcap)` and locking the Classic issuer key.
 
@@ -143,7 +146,7 @@ On a case capped at 100, [a first recovery of 60 succeeded](https://stellar.expe
 
 No payroll team has piloted the prototype yet. The next step is to compare its case-opening rules with how an operator handles duplicates, shortfalls and exceptional orders.
 
-[SDF’s Q3 2026 report](https://stellar.org/blog/foundation-news/q3-2026-the-rail-put-to-work) describes U.S. Bank testing issuance, freeze and clawback on Stellar. ClawCap addresses only the clawback part.
+[SDF’s Q3 2026 report](https://stellar.org/blog/foundation-news/q3-2026-the-rail-put-to-work) describes U.S. Bank testing issuance, freeze and clawback on Stellar with the network’s built-in controls. It shows that a bank wants clawback, not that anyone has asked for a cap per case. That is what we still have to ask.
 
 ## License
 

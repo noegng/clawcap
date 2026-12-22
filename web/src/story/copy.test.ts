@@ -17,6 +17,8 @@ describe('comic hook', () => {
     expect(hook).toMatch(/100/);
     expect(hook).toMatch(/by mistake/i);
     expect(hook).toMatch(/earned/i);
+    // A visitor should learn what the product does before the first click.
+    expect(hook).toMatch(/ClawCap caps what one case can take back/);
   });
 
   it('opens Scene 1 with Kofi’s lived night-shift stake and earned wages', () => {
@@ -188,7 +190,7 @@ describe('case vs payment distinction (P1)', () => {
     expect(storyTs).not.toMatch(/lose at most 200|at most 200 a day|200 a day/i);
     expect(html.slice(0, html.indexOf('id="proof-view"'))).not.toContain('New cases for Kofi');
     expect(between('class="limits"', '</section>')).toContain(
-      'New cases for Kofi share a limit of 200 over roughly a day. The payroll app checks for duplicate reports: ',
+      'New cases for Kofi share a limit of 200 over roughly a day. Our example client checks for duplicate reports: ',
     );
     expect(html).toMatch(/examples\/payment-reference/);
     expect(html).toMatch(/#proof/);

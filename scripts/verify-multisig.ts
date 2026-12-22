@@ -2,17 +2,29 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Horizon, xdr } from '@stellar/stellar-sdk';
+import { Horizon } from '@stellar/stellar-sdk';
 import { checkMultisigComparisonProof, checkTwoOfTwoIssuer, type MultisigComparisonProof } from './lib/multisig-core.js';
-import { getAssetBalanceStroops, type HorizonAccountLike } from './lib/verify-core.js';
+import { DeploymentReader } from './lib/testnet-read.js';
+import {
+  getAssetBalanceStroops,
+  type HorizonAccountLike,
+  type TestnetDeployment,
+  type TestnetProof,
+} from './lib/verify-core.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const horizon = new Horizon.Server('https://horizon-testnet.stellar.org');
 
+async function readRecord<T>(file: string): Promise<T> {
+  return JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'deployments', file), 'utf8')) as T;
+}
+
 async function main(): Promise<void> {
-  const proof = JSON.parse(
-    await fs.readFile(path.join(REPO_ROOT, 'deployments/multisig-comparison.json'), 'utf8'),
-  ) as MultisigComparisonProof;
+  const [proof, clawcap, clawcapProof] = await Promise.all([
+    readRecord<MultisigComparisonProof>('multisig-comparison.json'),
+    readRecord<TestnetDeployment>('testnet.json'),
+    readRecord<TestnetProof>('testnet-proof.json'),
+  ]);
 
   const checks: Array<[string, () => Promise<string>]> = [
     ['Artifact is a valid testnet comparison with no secret key', async () => {
@@ -47,16 +59,13 @@ async function main(): Promise<void> {
       return `tx=${tx.hash} ledger=${tx.ledger_attr} signatures=${tx.signatures.length} balance=399 ${proof.assetCode}`;
     }],
     ['ClawCap refused the same 101 on its 100 case (recorded failed tx)', async () => {
-      const tx = await horizon.transactions().transaction(proof.clawcapReference.failedTxHash).call();
-      if (tx.successful) throw new Error('ClawCap reference transaction unexpectedly succeeded');
-      const ops = await horizon.operations().forTransaction(tx.hash).call();
-      const op = ops.records[0] as unknown as { type: string; parameters?: { value: string }[] };
-      // The full decode (contract, case, amount) is in pnpm verify; here: one contract call to execute_clawback.
-      const fn = xdr.ScVal.scvSymbol('execute_clawback').toXDR('base64');
-      if (ops.records.length !== 1 || op.type !== 'invoke_host_function' || op.parameters?.[1]?.value !== fn) {
-        throw new Error('the reference is not a single execute_clawback call');
-      }
-      return `tx=${tx.hash} ledger=${tx.ledger_attr} successful=false (${proof.clawcapReference.error}, run pnpm verify for the live simulation)`;
+      const { failedTxHash, error } = proof.clawcapReference;
+      await new DeploymentReader(clawcap).assertClawback(failedTxHash, {
+        caseIdHex: clawcapProof.caseIdHex,
+        amount: BigInt(proof.requestedStroops),
+        successful: false,
+      });
+      return `tx=${failedTxHash} signed by both officers (${error}, run pnpm verify for the live simulation)`;
     }],
   ];
 

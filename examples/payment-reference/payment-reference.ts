@@ -122,6 +122,13 @@ export type CaseRegistrationResult =
       message: string;
     };
 
+/** What `get_case` returns for the case the officers are asked to sign. */
+export interface OnChainCase {
+  caseIdHex: string;
+  target: string;
+  capStroops: bigint;
+}
+
 export type ExecutorPreSignCheckResult =
   | {
       approved: true;
@@ -132,7 +139,7 @@ export type ExecutorPreSignCheckResult =
     }
   | {
       approved: false;
-      code: 'CASE_ID_MISMATCH' | 'INVALID_PAYMENT';
+      code: 'CASE_ID_MISMATCH' | 'TARGET_MISMATCH' | 'CAP_TOO_HIGH' | 'INVALID_PAYMENT';
       onChainCaseIdHex: string;
       expectedCaseIdHex?: string;
       paymentFailureCode?: PaymentFailureCode;
@@ -403,11 +410,12 @@ export class PaymentCaseRegistry {
     };
   }
 
+  /** Compares the live case with the payment: the contract's own signature request does not show target or cap. */
   async verifyBeforeExecutorSign(
-    onChainCaseIdHex: string,
+    onChainCase: OnChainCase,
     request: Omit<CaseRegistrationRequest, 'externalCaseId'>,
   ): Promise<ExecutorPreSignCheckResult> {
-    const normalizedOnChain = onChainCaseIdHex.trim().toLowerCase();
+    const normalizedOnChain = onChainCase.caseIdHex.trim().toLowerCase();
     const verification = await this.verifyAgainstLookup(request);
     if (!verification.ok) {
       return {
@@ -426,6 +434,24 @@ export class PaymentCaseRegistry {
         onChainCaseIdHex: normalizedOnChain,
         expectedCaseIdHex: verification.reference.caseIdHex,
         message: `On-chain case_id (${normalizedOnChain}) does not match canonical payment derivation (${verification.reference.caseIdHex})`,
+      };
+    }
+
+    if (onChainCase.target !== request.target) {
+      return {
+        approved: false,
+        code: 'TARGET_MISMATCH',
+        onChainCaseIdHex: normalizedOnChain,
+        message: `On-chain case targets ${onChainCase.target}, but the payment went to ${request.target}`,
+      };
+    }
+
+    if (onChainCase.capStroops > request.capStroops) {
+      return {
+        approved: false,
+        code: 'CAP_TOO_HIGH',
+        onChainCaseIdHex: normalizedOnChain,
+        message: `On-chain cap (${onChainCase.capStroops}) exceeds the agreed correction (${request.capStroops})`,
       };
     }
 
