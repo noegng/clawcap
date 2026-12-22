@@ -209,6 +209,25 @@ fn cumulative_cap_allows_60_and_rejects_second_60_without_moving_balance() {
 }
 
 #[test]
+fn failed_sac_clawback_leaves_case_usage_unchanged() {
+    let s = setup();
+    let id = case_id(&s.env, 1);
+    s.clawcap.open_case(&id, &s.holder, &100, &expiry());
+
+    // The holder already spent most of the balance: the SAC cannot take 60.
+    let elsewhere = Address::generate(&s.env);
+    s.token.transfer(&s.holder, &elsewhere, &450);
+    assert!(s.clawcap.try_execute_clawback(&id, &60).is_err());
+    assert_eq!(s.token.balance(&s.holder), 50);
+    assert_eq!(s.clawcap.get_case(&id).used, 0);
+
+    // Nothing was consumed by the failed call, so the full cap is still available.
+    s.token.transfer(&elsewhere, &s.holder, &450);
+    assert_eq!(s.clawcap.execute_clawback(&id, &100).used, 100);
+    assert_eq!(s.token.balance(&s.holder), 400);
+}
+
+#[test]
 fn amount_overflow_is_exceeds_case_cap() {
     let s = setup();
     let id = case_id(&s.env, 1);

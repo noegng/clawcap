@@ -73,7 +73,7 @@ The [verifier](scripts/verify-demo.ts) decodes each receipt (contract, function,
 
 Rebuilding the Wasm requires `stellar-cli` 30+ (tested with `30.1.0`), Rust `1.99.1` (another compiler version can produce a different hash), and the `wasm32v1-none` target (`rustup target add wasm32v1-none`).
 
-**Reproducible build:** the Wasm built from this repo has SHA-256 `8a7515760b44d4a746e46c9c22f0da6bdbb9ff5e1f19d0a683c77d0330a2b19e`, identical to the deployed contract (`CA5M4QKCG4PETEIHOQKBITO7DPGCEHAUQZ3FVIXRYTZ3EMW3D657HJCH`). Verify locally:
+**Reproducible build:** the Wasm built from this repo has SHA-256 `8a7515760b44d4a746e46c9c22f0da6bdbb9ff5e1f19d0a683c77d0330a2b19e`, identical to the deployed contract (`CA5M4QKCG4PETEIHOQKBITO7DPGCEHAUQZ3FVIXRYTZ3EMW3D657HJCH`). CI rebuilds it with Rust 1.99.1 and Stellar CLI 30.1.0 and fails if the hash differs. Verify locally:
 
 ```bash
 stellar contract build
