@@ -4,7 +4,7 @@ Kofi earned 400 delivering orders. Payroll sent him 100 extra by mistake. Two pe
 
 **ClawCap sets a recovery limit per case, even when both signers approve a second withdrawal.**
 
-**[Play Kofi’s story →](https://noegng.github.io/clawcap/)** · No wallet required
+**[Play Kofi’s story →](https://noegng.github.io/clawcap/)** · **[Watch the demo (2:23)](https://youtu.be/gQ9sDRUd6-k)** · No wallet required
 
 ![Stellar blocks a second correction in the live simulation. Kofi still has 400.](docs/comic-your-turn.png)
 
